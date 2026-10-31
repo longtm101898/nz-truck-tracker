@@ -1,0 +1,295 @@
+// Client: receives GTFS-RT-like VehiclePosition feeds, snaps each GPS ping onto the route,
+// and animates markers smoothly with dead-reckoning + requestAnimationFrame.
+import config from './config.js';
+import * as Geo from './geo.js';
+import { sseSource, localSource } from './source.js';
+
+const STYLE = 'https://tiles.openfreemap.org/styles/liberty';   // OpenFreeMap: free, no API key
+const COLORS = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f'];
+const NZ_TZ = 'Pacific/Auckland';
+const LOCALE = 'en-NZ';
+const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profile duration
+const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
+const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
+const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
+// leave room for the overlays so the whole country is visible next to them
+const homePadding = () => isPhone()
+  ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.38) + 30 }
+  : { top: 30, right: 60, bottom: 30, left: 330 };
+const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
+const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
+const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
+
+const $ = (id) => document.getElementById(id);
+const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
+const vehicles = new Map();     // vehicle id -> state
+let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, lastTraveledAt = 0, follow = true;
+
+const map = new maplibregl.Map({ container: 'map', style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl(), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+// Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
+function truckIcon(color) {
+  const s = 64, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  g.translate(s / 2, s / 2);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 3, 13, 25, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 3;
+  rr(-11, -8, 22, 32, 3); g.fill(); g.stroke();      // cargo box
+  rr(-10, -26, 20, 16, 5); g.fill(); g.stroke();     // cab
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-7, -23, 14, 5);   // windscreen
+  return g.getImageData(0, 0, s, s);
+}
+const empty = () => ({ type: 'FeatureCollection', features: [] });
+const fc = (features) => ({ type: 'FeatureCollection', features });
+
+async function init() {
+  let routesFC;
+  try {
+    const res = await fetch(config.routesUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    routesFC = await res.json();
+  } catch (err) { setStatus('offline', `Could not load routes (${err.message})`); return; }
+  routesFC.features.forEach((f, i) => {
+    const [from, to] = String(f.properties.name).split(/\s*→\s*/);
+    routes.set(f.properties.id, { feature: f, line: Geo.prepare(f.geometry.coordinates), color: COLORS[i % COLORS.length], name: f.properties.name, from, to });
+  });
+  if (!map.isStyleLoaded()) await new Promise((r) => map.once('load', r));
+
+  for (const [id, r] of routes) map.addImage('truck-' + id, truckIcon(r.color), { pixelRatio: 2 });
+  map.addSource('routes', { type: 'geojson', data: fc([...routes.values()].map((r) => ({ ...r.feature, properties: { id: r.feature.properties.id, color: r.color } }))) });
+  const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 12, b];
+  map.addLayer({ id: 'routes-casing', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': w(4.5, 9) } });
+  map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.75, 'line-width': w(2.5, 5) } });
+  // travelled part of the selected trip, drawn in grey
+  map.addSource('traveled', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'traveled', type: 'line', source: 'traveled', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#6b7280', 'line-width': w(3, 7) } });
+  map.addSource('endpoints', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'endpoints', type: 'circle', source: 'endpoints', paint: { 'circle-radius': 7, 'circle-color': ['get', 'c'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+  map.addSource('pings', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'pings', type: 'circle', source: 'pings', paint: { 'circle-radius': 4, 'circle-color': '#ef4444', 'circle-opacity': ['get', 'o'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
+  map.addSource('trucks', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'trucks', type: 'symbol', source: 'trucks', layout: {
+    'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map',
+    'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 1.3],
+    'text-field': ['get', 'plate'], 'text-size': 11, 'text-offset': [0, 2.2], 'text-allow-overlap': true, 'text-font': ['Noto Sans Bold'] },
+    paint: { 'text-color': '#111', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+
+  // generous hit box so a truck can be tapped with a finger; nearest truck to the tap wins
+  map.on('click', (e) => {
+    const { x, y } = e.point;
+    const hits = map.queryRenderedFeatures([[x - TAP_PX, y - TAP_PX], [x + TAP_PX, y + TAP_PX]], { layers: ['trucks'] });
+    if (!hits.length) return;
+    const d = (f) => { const q = map.project(f.geometry.coordinates); return (q.x - x) ** 2 + (q.y - y) ** 2; };
+    hits.sort((a, b) => d(a) - d(b));
+    select(hits[0].properties.id);
+  });
+  map.on('mouseenter', 'trucks', () => { map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', 'trucks', () => { map.getCanvas().style.cursor = ''; });
+  // user panning/zooming turns off follow mode instead of fighting the camera
+  map.on('dragstart', () => setFollow(false));
+  $('closePanel').onclick = () => select(null);
+  $('follow').onchange = (e) => setFollow(e.target.checked);
+  $('showPings').onchange = (e) => map.setLayoutProperty('pings', 'visibility', e.target.checked ? 'visible' : 'none');
+  $('truckList').addEventListener('click', (e) => { const li = e.target.closest('li[data-id]'); if (li) select(li.dataset.id); });
+  $('truckList').addEventListener('keydown', (e) => { const li = e.target.closest('li[data-id]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(li.dataset.id); $('closePanel').focus(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) { const id = selectedId; select(null); $('truckList').querySelector(`li[data-id="${CSS.escape(id)}"]`)?.focus(); } });
+
+  const handlers = { onConfig, onFeed, onStatus: setStatus };
+  if (config.mode === 'local') await localSource(routesFC, config.sim, handlers);
+  else sseSource(config.streamUrl, handlers);
+  requestAnimationFrame(frame);
+  setInterval(renderList, 2000);
+}
+
+function setFollow(on) { follow = on; $('follow').checked = on; }
+
+function setStatus(state, text) {
+  $('conn').className = 'dot ' + (state === 'live' ? 'on' : state === 'offline' ? 'err' : '');
+  $('connText').textContent = text || { live: 'Live', connecting: 'Connecting…', offline: 'Offline – retrying…' }[state];
+}
+
+function onConfig(c) {
+  simSpeed = Number(c.sim_speed) || 1;
+  staleMs = Math.max(60000, 3 * (Number(c.ping_max_s) || 25) * 1000);
+  $('simInfo').textContent = simSpeed === 1 ? 'real time' : `simulated ×${simSpeed}` + (config.mode === 'local' ? ' (in browser)' : '');
+}
+
+function onFeed(feed) {
+  const headerTs = Number(feed.header?.timestamp) || Math.floor(Date.now() / 1000);
+  if (feed.header?.incrementality === 'FULL_DATASET') {
+    // drop vehicles that are no longer reported
+    const ids = new Set(feed.entity.map((e) => e.id));
+    for (const id of vehicles.keys()) if (!ids.has(id)) { vehicles.delete(id); if (id === selectedId) select(null); }
+  }
+  const full = feed.header?.incrementality === 'FULL_DATASET';
+  for (const ent of feed.entity) onEntity(ent, headerTs, full);
+  pingsDirty = true;
+  renderList();
+}
+
+// Each ping: snap to the route -> new dead-reckoning anchor. The marker never jumps; it eases towards it.
+function onEntity(ent, headerTs, full = false) {
+  const v = ent.vehicle, route = v && routes.get(v.trip?.route_id);
+  const lat = Number(v?.position?.latitude), lon = Number(v?.position?.longitude);
+  if (!route || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  let s = vehicles.get(ent.id);
+  if (s && s.lastTs != null && v.timestamp < s.lastTs) return;          // out-of-order ping
+  // Ping age measured on the server's own clock (header vs entity timestamp) -> immune to client clock skew.
+  const ageMs = Math.max(0, (headerTs - Number(v.timestamp)) * 1000);
+  const speed = Math.max(0, Number(v.position.speed) || 0);
+  const newTrip = !s || s.tripId !== v.trip.trip_id || s.routeId !== v.trip.route_id;
+  const raw = [lon, lat];
+  const fwd = Math.max(5000, speed * simSpeed * ((now() - (s?.anchorAt ?? now())) / 1000 + ageMs / 1000 + 30) * 1.5);
+  const snap = Geo.project(route.line, raw, { hint: newTrip ? null : s.anchorDist, fwd });
+  if (newTrip) {
+    s = { id: ent.id, pings: [], displayDist: snap.along, bearing: null, pos: null };
+    vehicles.set(ent.id, s);
+  } else if (full && snap.along < s.displayDist - 500) {
+    s.displayDist = snap.along;   // resync after reconnect/server restart: allow one backward correction
+  }
+  Object.assign(s, {
+    tripId: v.trip.trip_id, routeId: v.trip.route_id,
+    plate: String(v.vehicle?.license_plate ?? ent.id), driver: String(v.vehicle?.label ?? ''),
+    speed, status: v.current_status, lastTs: Number(v.timestamp),
+    anchorDist: snap.along, anchorAt: now() - ageMs, snapErr: snap.distToLine,
+  });
+  if (!s.pos) s.pos = Geo.pointAt(route.line, s.displayDist).p;
+  s.pings.push(raw); if (s.pings.length > 8) s.pings.shift();
+}
+const now = () => performance.now();
+
+/** Dead-reckoned distance along the route right now (bounded so a lost signal does not run away). */
+function targetDist(s, t) {
+  const line = routes.get(s.routeId).line;
+  if (s.status === 'STOPPED_AT') return s.anchorDist;
+  const elapsed = Math.min(Math.max(0, t - s.anchorAt), staleMs);
+  return Math.min(line.length, s.anchorDist + s.speed * simSpeed * elapsed / 1000);
+}
+const isStale = (s, t) => t - s.anchorAt > staleMs;
+
+function frame(t) {
+  const dt = lastFrame == null ? 0 : Math.min(0.25, (t - lastFrame) / 1000); lastFrame = t;
+  const feats = [];
+  for (const s of vehicles.values()) {
+    const line = routes.get(s.routeId).line;
+    const target = targetDist(s, t), err = target - s.displayDist;
+    const v = isStale(s, t) || s.status === 'STOPPED_AT' ? 0 : s.speed * simSpeed;
+    if (Math.abs(err) > SNAP_JUMP_M) s.displayDist = target;                 // far off (e.g. tab was hidden): jump
+    else if (err > 0) s.displayDist += Math.min(err, v * dt + err * Math.min(1, dt / CATCH_UP_S)); // ease forward, never past the target
+    // err <= 0: marker is ahead of the estimate -> hold (never move backwards)
+    s.displayDist = Math.min(line.length, Math.max(0, s.displayDist));
+    const pt = Geo.pointAt(line, s.displayDist);
+    s.pos = pt.p;
+    if (s.bearing == null) s.bearing = pt.bearing;
+    const d = ((pt.bearing - s.bearing + 540) % 360) - 180;                  // shortest turn
+    s.bearing = (s.bearing + d * Math.min(1, dt * 6) + 360) % 360;
+    feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt.p }, properties: { id: s.id, icon: 'truck-' + s.routeId, bearing: s.bearing, plate: s.plate } });
+  }
+  map.getSource('trucks').setData(fc(feats));
+  if (pingsDirty) {
+    pingsDirty = false;
+    const pf = [];
+    for (const s of vehicles.values()) s.pings.forEach((p, i) => pf.push({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { o: (i + 1) / s.pings.length } }));
+    map.getSource('pings').setData(fc(pf));
+  }
+  const s = selectedId && vehicles.get(selectedId);
+  if (s) {
+    if (t - lastTraveledAt > 200) {      // slicing a 9k-vertex line every frame is wasteful
+      lastTraveledAt = t;
+      map.getSource('traveled').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Geo.slice(routes.get(s.routeId).line, 0, s.displayDist) } });
+    }
+    if (follow && !map.isMoving()) map.jumpTo({ center: s.pos });
+    if (t - (s.panelAt || 0) > 500) { s.panelAt = t; renderPanel(s); }
+  }
+  requestAnimationFrame(frame);
+}
+
+function stats(s) {
+  const r = routes.get(s.routeId), L = r.line.length;
+  const arrived = s.status === 'STOPPED_AT' || L - s.displayDist < 50;
+  const remainM = arrived ? 0 : Math.max(0, L - s.displayDist);
+  const pct = arrived ? 100 : Math.min(100, (s.displayDist / L) * 100);
+  // ETA in real-world terms: remaining share of the OSRM duration × truck factor
+  const remainS = (remainM / L) * r.feature.properties.duration_s * TRUCK_FACTOR;
+  return { pct, remainKm: remainM / 1000, remainS, arrived, eta: new Date(Date.now() + remainS * 1000) };
+}
+const fmtNum = (n, d = 0) => n.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtDur = (sec) => { const t = Math.round(sec / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h} h ${m} min` : `${m} min`; };
+const fmtClock = (d) => d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit', timeZone: NZ_TZ, timeZoneName: 'short' });
+const fmtAgo = (ms) => { const sec = Math.max(0, Math.round(ms / 1000)); return sec < 5 ? 'just now' : sec < 60 ? `${sec} s ago` : `${Math.floor(sec / 60)} min ${sec % 60} s ago`; };
+const kmh = (s, t) => (s.status === 'STOPPED_AT' || isStale(s, t) ? 0 : Math.round(s.speed * 3.6));
+
+function renderPanel(s) {
+  const r = routes.get(s.routeId), st = stats(s), t = now(), stale = isStale(s, t);
+  $('pPlate').textContent = s.plate;
+  $('pRoute').textContent = r.name;
+  $('pDriver').textContent = `Driver: ${s.driver} · Trip ${s.tripId}`;
+  $('pBar').style.width = st.pct.toFixed(1) + '%';
+  $('pPct').textContent = fmtNum(st.pct) + '%';
+  $('pFrom').textContent = r.from || ''; $('pTo').textContent = r.to || '';
+  $('pSpeed').textContent = `${fmtNum(kmh(s, t))} km/h`;
+  $('pRemain').textContent = `${fmtNum(st.remainKm, 1)} km`;
+  $('pEta').textContent = st.arrived ? 'Arrived' : `${fmtClock(st.eta)} (~${fmtDur(st.remainS)})`;
+  $('pUpdated').textContent = fmtAgo(t - s.anchorAt);
+  $('pStatus').className = 'status' + (st.arrived || stale ? ' stopped' : '');
+  $('pStatus').textContent = stale ? '● Signal lost – showing last known position'
+    : st.arrived ? '● Arrived, unloading'
+    : `● On the way · GPS fix ${fmtNum(s.snapErr)} m from route`;
+}
+
+const listItems = new Map();     // vehicle id -> { li, sp, rt, bar }
+function renderList() {
+  const ul = $('truckList'), t = now();
+  for (const [id, it] of listItems) if (!vehicles.has(id)) { it.li.remove(); listItems.delete(id); }
+  const sorted = [...vehicles.values()].sort((a, b) => a.plate.localeCompare(b.plate));
+  sorted.forEach((s, idx) => {
+    const r = routes.get(s.routeId), st = stats(s);
+    let it = listItems.get(s.id);
+    if (!it) {
+      const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
+      const li = el('li', ''); li.dataset.id = s.id; li.tabIndex = 0; li.setAttribute('role', 'button');
+      const pl = el('span', 'pl'), sw = el('i', 'sw'), plt = el('span', '');
+      pl.append(sw, plt);
+      const sp = el('span', 'sp'), rt = el('span', 'rt'), mini = el('span', 'mini'), bar = el('i', '');
+      mini.setAttribute('aria-hidden', 'true'); mini.append(bar); li.append(pl, sp, rt, mini);
+      it = { li, sw, plt, sp, rt, bar }; listItems.set(s.id, it);
+    }
+    const speedText = isStale(s, t) ? 'No signal' : st.arrived ? 'Arrived' : `${fmtNum(kmh(s, t))} km/h`;
+    it.sw.style.background = r.color; it.bar.style.background = r.color;
+    it.plt.textContent = s.plate; it.sp.textContent = speedText;
+    it.rt.textContent = `${r.name} · ${fmtNum(st.pct)}%`; it.bar.style.width = st.pct.toFixed(1) + '%';
+    it.li.classList.toggle('active', s.id === selectedId);
+    it.li.setAttribute('aria-pressed', String(s.id === selectedId));
+    it.li.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${speedText}`);
+    if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
+  });
+}
+
+function select(id) {
+  if (id && !vehicles.has(id)) id = null;
+  selectedId = id;
+  $('panel').classList.toggle('hidden', !id);
+  if (!id) {
+    map.getSource('traveled').setData(empty()); map.getSource('endpoints').setData(empty());
+    map.setPaintProperty('routes', 'line-opacity', 0.75);
+    map.flyTo(homeCamera()); renderList(); return;
+  }
+  const s = vehicles.get(id), r = routes.get(s.routeId), c = r.line.coords;
+  map.setPaintProperty('routes', 'line-opacity', ['case', ['==', ['get', 'id'], s.routeId], 0.95, 0.15]);
+  map.getSource('endpoints').setData(fc([
+    { type: 'Feature', properties: { c: '#16a34a' }, geometry: { type: 'Point', coordinates: c[0] } },
+    { type: 'Feature', properties: { c: '#dc2626' }, geometry: { type: 'Point', coordinates: c[c.length - 1] } }]));
+  lastTraveledAt = 0;
+  setFollow(true);
+  // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
+  const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
+  map.flyTo({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+  renderPanel(s); renderList();
+}
+
+init();
+
+// read-only debug handle (used by automated browser tests)
+window.__tracker = { map, vehicles, routes, get selectedId() { return selectedId; } };

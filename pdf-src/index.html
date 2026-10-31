@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<style>
+@page { size: A4; margin: 14mm 15mm 14mm 15mm; }
+:root { --a:#0f766e; --a2:#e6f4f2; --ink:#1f2933; --mut:#5b6670; --line:#dfe4e8; }
+* { box-sizing:border-box; }
+body { font-family:'Be Vietnam Pro',sans-serif; color:var(--ink); font-size:10pt; line-height:1.5; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.page { page-break-after:always; break-after:page; }
+.page:last-child { page-break-after:auto; break-after:auto; }
+.hero { border-left:6px solid var(--a); padding:2mm 0 2mm 5mm; margin-bottom:5mm; }
+.kicker { color:var(--a); font-weight:600; font-size:8.5pt; letter-spacing:.12em; text-transform:uppercase; }
+h1 { font-size:24pt; margin:1mm 0 1mm; font-weight:700; letter-spacing:-.01em; }
+.lead { color:var(--mut); font-size:11pt; margin:0; }
+h2 { font-size:13pt; color:var(--a); margin:5mm 0 2.5mm; font-weight:700; display:flex; align-items:center; gap:2.5mm; }
+h2 .n { background:var(--a); color:#fff; border-radius:50%; width:6.5mm; height:6.5mm; display:inline-flex; align-items:center; justify-content:center; font-size:9.5pt; }
+h3 { font-size:10.5pt; margin:3mm 0 1.5mm; }
+p { margin:0 0 2mm; }
+a { color:var(--a); font-weight:600; text-decoration:none; border-bottom:1px solid var(--a); }
+.demo { display:inline-block; background:var(--a2); border:1px solid #b9dfd9; border-radius:2mm; padding:1.5mm 3.5mm; margin:1mm 0 3mm; font-size:9.5pt; }
+figure { margin:0; }
+figure img { width:100%; display:block; border:1px solid var(--line); border-radius:2mm; }
+figcaption { color:var(--mut); font-size:8pt; margin-top:1.2mm; }
+.feat { display:grid; grid-template-columns:1fr 44mm; gap:6mm; align-items:start; }
+ul { margin:0; padding-left:4.5mm; }
+li { margin-bottom:1.3mm; }
+li::marker { color:var(--a); }
+code { font-family:'IBM Plex Mono',monospace; font-size:8.5pt; background:#f2f4f5; padding:0 1mm; border-radius:1mm; }
+table { width:100%; border-collapse:collapse; font-size:8.8pt; }
+th { text-align:left; background:var(--a); color:#fff; font-weight:600; padding:1.8mm 2.2mm; }
+td { padding:1.6mm 2.2mm; border-bottom:1px solid var(--line); vertical-align:top; }
+tr:nth-child(even) td { background:#f8fafa; }
+td:first-child { font-weight:600; white-space:nowrap; }
+td:nth-child(2) { font-weight:600; color:var(--a); }
+.note { color:var(--mut); font-size:8.3pt; margin-top:1.5mm; }
+.flow { display:flex; align-items:stretch; gap:0; margin:2mm 0 1mm; }
+.box { flex:1; border:1.2px solid var(--a); border-radius:2mm; padding:2mm 2mm; background:#fff; text-align:center; font-size:8.4pt; line-height:1.35; }
+.box b { display:block; font-size:9pt; color:var(--ink); }
+.box span { color:var(--mut); }
+.box.hl { background:var(--a2); }
+.arr { width:6mm; display:flex; align-items:center; justify-content:center; color:var(--a); font-weight:700; font-size:12pt; flex:0 0 6mm; }
+.panel { border:1px solid var(--line); border-radius:2.5mm; padding:3mm 3.5mm 2.5mm; margin-bottom:3.5mm; }
+.panel .t { font-weight:700; font-size:9.5pt; margin-bottom:1mm; }
+.panel .t small { color:var(--mut); font-weight:400; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:5mm; }
+.rm { display:grid; grid-template-columns:1fr 1fr; gap:3.5mm; }
+.card { border:1px solid var(--line); border-top:3px solid var(--a); border-radius:2mm; padding:2.5mm 3mm; font-size:9pt; }
+.card b { display:block; margin-bottom:.8mm; }
+.foot { margin-top:5mm; padding-top:2.5mm; border-top:1px solid var(--line); color:var(--mut); font-size:7.8pt; display:flex; justify-content:space-between; }
+
+.cols { columns:2; column-gap:7mm; font-size:9.3pt; }
+.cols li { break-inside:avoid; }
+.gal { display:grid; grid-template-columns:1fr 48mm; gap:6mm; align-items:start; }
+code { padding:0 .6mm !important; }
+.box { font-size:7.8pt !important; padding:2mm 1.4mm !important; }
+.box b { font-size:8.6pt !important; }
+.box code { font-size:7.4pt; background:none; padding:0 !important; }
+.arr { flex:0 0 4.5mm !important; width:4.5mm !important; }
+.figmain img { width:100%; }
+.main img { width:86%; margin:0 auto; }
+.main figcaption { text-align:center; }
+.cols { font-size:9pt !important; }
+</style></head><body>
+
+<section class="page">
+  <div class="hero">
+    <div class="kicker">Giới thiệu web app · Demo</div>
+    <h1>NZ Truck Tracker</h1>
+    <p class="lead">Bản đồ vị trí xe tải trực tiếp trên toàn New Zealand</p>
+  </div>
+
+  <h2><span class="n">1</span>Tổng quan</h2>
+  <p><b>NZ Truck Tracker</b> là web app hiển thị vị trí xe tải theo thời gian thực trên bản đồ New Zealand, giúp người điều phối và khách hàng nhận hàng <b>theo dõi vị trí xe trực tiếp</b>. Bản demo mô phỏng <b>7 xe tải</b> chạy trên các tuyến đường thật; người xem bấm vào xe để biết xe đang ở đâu, chạy nhanh bao nhiêu và khi nào đến nơi.</p>
+  <p>Mục tiêu: chứng minh trải nghiệm theo dõi xe mượt mà với stack mã nguồn mở, không cần API key, và dùng cùng một định dạng dữ liệu (GTFS-Realtime VehiclePosition) với hệ thống production sau này.</p>
+  <div class="demo">Demo trực tiếp: <a href="https://nz-truck-tracker-demo.netlify.app">nz-truck-tracker-demo.netlify.app</a></div>
+
+  <figure class="main">
+    <img src="../screenshot.png">
+    <figcaption>Giao diện desktop: xe HWY361 trên tuyến Christchurch → Dunedin, panel chi tiết hiển thị tốc độ, tiến độ, km còn lại và ETA theo giờ NZ.</figcaption>
+  </figure>
+
+  <h2><span class="n">2</span>Tính năng chính</h2>
+  <div class="feat2"><ul class="cols">
+      <li><b>7 tuyến thật:</b> Auckland → Hamilton, Auckland → Tauranga, Wellington → Palmerston North, Christchurch → Dunedin, Napier → Taupō, Hamilton → New Plymouth, Christchurch → Nelson.</li>
+      <li><b>Chuyển động mượt giữa các ping GPS</b> (10–25 giây/xe): snap lên tuyến + dead-reckoning + <code>requestAnimationFrame</code>; xe không bao giờ chạy lùi.</li>
+      <li><b>Icon xe xoay theo hướng đường</b>; đoạn đã đi được tô xám trên polyline.</li>
+      <li><b>Panel chi tiết khi bấm/chạm xe:</b> biển số, tuyến, tài xế, Speed, % tiến độ, km còn lại, ETA theo giờ NZ (<code>Pacific/Auckland</code>, NZDT), Last updated.</li>
+      <li><b>Xử lý mất tín hiệu:</b> quá ~75 giây không có ping, xe dừng ở vị trí cuối và báo <i>Signal lost</i>; mất kết nối thì tự kết nối lại.</li>
+      <li><b>UI tiếng Anh (<code>en-NZ</code>), thân thiện mobile và accessibility:</b> bottom sheet trên điện thoại, vùng chạm mở rộng, ARIA label, phím Enter/Space/Esc.</li>
+    </ul></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0"><span class="n">3</span>Công nghệ sử dụng</h2>
+  <table>
+    <tr><th style="width:22%">Lớp</th><th style="width:22%">Công nghệ</th><th>Vai trò</th><th style="width:19%">License</th></tr>
+    <tr><td>Bản đồ (client)</td><td>MapLibre GL JS 5.24.0</td><td>Render bản đồ vector, tuyến và marker xe; tải qua CDN có kiểm tra toàn vẹn (SRI)</td><td>BSD-3-Clause</td></tr>
+    <tr><td>Basemap</td><td>OpenFreeMap</td><td>Style “liberty”, miễn phí, không cần API key (không có SLA)</td><td>Miễn phí, bắt buộc ghi nguồn</td></tr>
+    <tr><td>Dữ liệu bản đồ</td><td>OpenStreetMap</td><td>Dữ liệu nền cho basemap và tuyến đường</td><td>ODbL</td></tr>
+    <tr><td>Hình học tuyến</td><td>OSRM</td><td>Tạo hình học 7 tuyến <b>một lần</b> rồi lưu tĩnh; khi chạy app không gọi OSRM</td><td>Dữ liệu dẫn xuất ODbL</td></tr>
+    <tr><td>Định dạng dữ liệu</td><td>GTFS-Realtime VehiclePosition</td><td>Schema message <code>FeedMessage</code> (JSON): vị trí, bearing, speed, trip, biển số</td><td>Chuẩn mở</td></tr>
+    <tr><td>Server (chế độ SSE)</td><td>Node.js ≥ 18, SSE</td><td>HTTP server gọn nhẹ, không thư viện ngoài; đẩy vị trí xe tới trình duyệt theo thời gian thực</td><td>MIT (mã dự án)</td></tr>
+    <tr><td>Chế độ static</td><td>Simulator trong trình duyệt</td><td>Cùng bộ mô phỏng chạy ngay trong trình duyệt, nên bản demo không cần backend</td><td>MIT (mã dự án)</td></tr>
+    <tr><td>Logic client</td><td>JavaScript (ES modules)</td><td>Snap và nội suy trên tuyến, dead-reckoning, ETA theo giờ <code>Pacific/Auckland</code></td><td>MIT (mã dự án)</td></tr>
+    <tr><td>Hosting</td><td>Netlify</td><td>Host bản static kèm header bảo mật và cache; cũng chạy được trên Cloudflare Pages, GitHub Pages</td><td>Gói miễn phí</td></tr>
+  </table>
+  <p class="note">Không cần API key. Attribution “© OpenStreetMap contributors, OpenFreeMap, OpenMapTiles” luôn hiển thị trên bản đồ.</p>
+
+  <h2><span class="n">4</span>Kiến trúc</h2>
+  <div class="panel">
+    <div class="t">Bản demo hiện tại <small>(hai chế độ, cùng một client)</small></div>
+    <div class="flow">
+      <div class="box"><b>Dữ liệu tuyến</b><span>7 tuyến từ OSRM (tĩnh)</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Simulator</b><span>Ping GPS có nhiễu, 10–25 s/xe</span></div>
+      <div class="arr">→</div>
+      <div class="box hl"><b>Feed GTFS-RT</b><span>SSE từ Node.js server<br>hoặc ngay trong trình duyệt</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Client</b><span>Snap + dead-reckoning + rAF</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>MapLibre GL JS</b><span>Basemap OpenFreeMap</span></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="t">Pipeline production đề xuất</div>
+    <div class="flow">
+      <div class="box"><b>Thiết bị GPS</b><span>Trên xe hoặc app tài xế, ping 10–30 s</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Traccar</b><span>Nhận dữ liệu, lọc nhiễu, lưu lịch sử</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Valhalla</b><span><code>trace_route</code>, costing <code>truck</code></span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>PostGIS</b><span>% tiến độ, km còn lại, ETA</span></div>
+      <div class="arr">→</div>
+      <div class="box hl"><b>WebSocket / SSE</b><span>VehiclePosition (GTFS-RT)</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>MapLibre</b><span>Client giữ nguyên</span></div>
+    </div>
+  </div>
+  <p>Điểm mấu chốt: client chỉ phụ thuộc vào định dạng VehiclePosition, nên khi lên production chỉ cần thay bộ mô phỏng bằng pipeline thật, giao diện giữ nguyên.</p>
+
+
+</section>
+<section class="page">
+  <h2 style="margin-top:0"><span class="n">5</span>Lộ trình tiếp theo</h2>
+  <div class="rm">
+    <div class="card"><b>Dữ liệu GPS thật</b>Kết nối thiết bị GPS qua Traccar thay cho bộ mô phỏng.</div>
+    <div class="card"><b>Map matching cho xe tải</b>Valhalla <code>trace_route</code> (costing <code>truck</code>), một engine cho cả routing và map matching.</div>
+    <div class="card"><b>Tính tiến độ và ETA trên PostGIS</b><code>ST_LineLocatePoint</code>, hiệu chỉnh ETA theo tốc độ thực.</div>
+    <div class="card"><b>Giai đoạn 2</b>Tự host basemap PMTiles NZ (Planetiler, CDN); dùng protobuf khi cần; app mobile (maplibre-native / flutter_map).</div>
+  </div>
+
+  <h2><span class="n">6</span>Hình ảnh</h2>
+  <div class="gal">
+    <figure><img src="../screenshot-overview.png"><figcaption>Toàn cảnh New Zealand với 7 tuyến và danh sách xe.</figcaption></figure>
+    <figure><img src="../screenshot-mobile.png"><figcaption>Giao diện điện thoại (bottom sheet).</figcaption></figure>
+  </div>
+  <div class="foot"><span>NZ Truck Tracker · v0.1.0</span><span>nz-truck-tracker-demo.netlify.app</span></div>
+</section>
+</body></html>

@@ -1,0 +1,90 @@
+# NZ Truck Tracker – live truck-location demo on a New Zealand map
+
+A live vehicle-location view: trucks move smoothly along real roads, each route is drawn as a polyline (the travelled part is shown in grey), and clicking a truck shows its licence plate, route, speed (**Speed**), progress %, distance left (**Remaining**), estimated arrival time (**ETA (NZ time)**, e.g. `5:47 pm NZDT (~3 h 16 min)`) and the time of the last update (**Last updated**: `just now` / `12 s ago`). The web UI is entirely in English (locale `en-NZ`).
+
+![screenshot](screenshot.png)
+
+There are two modes, sharing **the same client code**:
+
+| Mode | Data source | Use it for |
+|---|---|---|
+| **Server (SSE)** – `npm start` | Node server simulates GPS devices and streams VehiclePosition over `/api/stream` | Development; mirrors the production architecture |
+| **Static** – `npm run build` → `dist/` | The simulator runs in the browser (`sim.js`) | Free hosting on GitHub Pages / Netlify / Cloudflare Pages, no backend needed |
+
+## Running in server mode
+
+Requirements: **Node.js ≥ 18** and internet access (MapLibre is loaded from unpkg, the basemap from OpenFreeMap). No `npm install` and no API key needed.
+
+```bash
+cd nz-truck-tracker
+npm start                 # or: node server.mjs
+# open http://localhost:8080
+```
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `PORT` / `HOST` | 8080 / 0.0.0.0 | Listening port and address |
+| `SIM_SPEED` | 8 | Time compression (1 = real time) |
+| `PING_MIN_S` / `PING_MAX_S` | 10 / 25 | Random GPS ping interval (seconds) |
+| `GPS_NOISE_M` | 15 | GPS noise standard deviation (metres) |
+| `MAX_SSE_CLIENTS` | 500 | Maximum number of concurrent SSE connections |
+| `CORS_ORIGIN` | (empty) | Same-origin only by default; set e.g. `https://<your-domain>` if the client is served from another domain |
+
+## Static mode + deployment
+
+```bash
+npm run build             # creates dist/ (index.html, app.js, sim.js, routes.geojson, config.js in 'local' mode, ...)
+cd dist && python3 -m http.server 8090   # try it locally: http://localhost:8090
+```
+
+`SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). Use `OUT_DIR=/tmp/x npm run build` to build into a different directory (the target directory is deleted and recreated).
+
+The build includes a `_headers` file (Netlify/Cloudflare Pages): `nosniff`, `Referrer-Policy`, `Permissions-Policy`, and a 1-hour cache for `routes.geojson`. A strict CSP is deliberately **not** set, because MapLibre needs `blob:` workers and external tiles/fonts. MapLibre is loaded from unpkg with SRI (`integrity`) – if you change its version, recompute the hashes.
+
+Deploy the `dist/` folder (requires your own account):
+- **Netlify**: drag and drop `dist/` onto https://app.netlify.com/drop , or use the CLI: `npx netlify-cli deploy --dir=dist --prod --no-build`.
+- **Cloudflare Pages**: `npx wrangler pages deploy dist --project-name nz-truck-tracker` (or upload directly in the dashboard).
+- **GitHub Pages**: push the repo, then Settings → Pages → deploy from a branch using the `/docs` folder (rename/copy `dist` to `docs`), or upload `dist/` with GitHub Actions. A `.nojekyll` file is already included.
+
+All paths are relative, so the site also works under a subpath (e.g. `https://<github-user>.github.io/nz-truck-tracker/`).
+
+## Project structure
+
+```
+server.mjs                 HTTP server + SSE (no dependencies), uses the shared simulator in public/sim.js
+public/index.html          User interface (English)
+public/app.js              MapLibre, feed handling, snapping + dead-reckoning + requestAnimationFrame, panel
+public/source.js           Data-source adapters: sseSource (server) | localSource (browser)
+public/sim.js              Fleet simulator → GTFS-RT-style FeedMessage (shared by Node and the browser)
+public/geo.js              Geometry: project a point onto a polyline (≈ ST_LineLocatePoint), interpolate (≈ ST_LineInterpolatePoint)
+public/config.js           mode 'sse' (the static build overrides it with 'local')
+data/routes.geojson        7 real routes fetched from OSRM (stored statically; OSRM is not called at runtime)
+scripts/fetch-routes.mjs   Re-fetches the routes from router.project-osrm.org (npm run fetch-routes)
+scripts/build-static.mjs   Builds dist/ (npm run build)
+STACK-NZ.md                Proposed stack for NZ + production pipeline + what to keep/drop for the MVP
+```
+
+Routes: Auckland→Hamilton, Auckland→Tauranga, Wellington→Palmerston North, Christchurch→Dunedin, Napier→Taupō, Hamilton→New Plymouth, Christchurch→Nelson.
+
+## How it works
+
+1. **The simulator** sends a noisy GPS ping for each truck every 10–25 seconds, as a GTFS-RT `FeedMessage` (JSON):
+   `entity[].vehicle = { trip{trip_id, route_id}, vehicle{id, label, license_plate}, position{latitude, longitude, bearing, speed(m/s), odometer}, current_status, timestamp }`.
+   Server: `GET /api/stream` (SSE; FULL_DATASET first, then DIFFERENTIAL, 10 s heartbeat), `GET /api/vehicle-positions` (snapshot), `GET /api/routes`.
+2. **The client** snaps each ping onto the polyline (searching only a window around the previous position, sized by speed) → the "anchor" is the distance along the route. The ping's age is computed as `header.timestamp − entity.timestamp` (both from the server clock), so client clock skew has no effect.
+3. Every frame: target = anchor + speed × time since the ping (**dead-reckoning**, capped at ~75 s; after that the truck stops and shows `Signal lost`). The marker eases towards the target, **never moving backwards or overshooting it**; the icon rotates to follow the road.
+4. **Progress / Remaining / ETA** are computed from the distance along the route; ETA = remaining share × OSRM duration × 1.1 (truck factor), shown in `Pacific/Auckland` time (NZST/NZDT). The ETA is the *equivalent real-world* time – with `SIM_SPEED>1` the demo trucks arrive earlier.
+5. On arrival a truck reports `STOPPED_AT` (`Arrived, unloading`), waits 30 seconds (real time) and then starts a new trip (new trip_id).
+6. If the SSE connection drops, the status shows `Connecting…` / `Offline – retrying…` and the client reconnects automatically (backoff up to 30 s); positions are resynchronised when a new FULL_DATASET arrives.
+
+## Going to production
+
+Replace the simulator with: GPS devices → **Traccar** → map matching (**Valhalla** `trace_route`, `truck` costing) → **PostGIS** for progress/ETA → WebSocket/SSE. The client keeps the same VehiclePosition format. Details: `STACK-NZ.md`.
+
+## Notes
+
+- The OpenFreeMap basemap is free but has no SLA. For production, self-host an NZ PMTiles file (Planetiler).
+- `router.project-osrm.org` is a demo server (usage-limited) – it is only used once to generate `routes.geojson`.
+- Licensing: © OpenStreetMap contributors (ODbL), OpenFreeMap, OpenMapTiles – the attribution in the bottom-right corner is always visible and never covered by the panel or list (including on phones).
+- `data/routes.geojson` is generated by OSRM from OSM data ⇒ it is an ODbL derivative database (© OpenStreetMap contributors). MapLibre GL JS is licensed under BSD-3-Clause.
+- Mobile UI: trucks have an enlarged tap area (±18 px); when a truck is selected, the map shifts so the truck is not hidden behind the bottom sheet. Keyboard: Enter/Space selects a truck in the list, Esc closes the panel.

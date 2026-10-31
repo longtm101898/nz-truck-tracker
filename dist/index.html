@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Live truck positions on a New Zealand map – demo" />
+<title>NZ Truck Tracker – Live truck locations</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚚</text></svg>" />
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="map" role="application" aria-label="Map of New Zealand with live truck positions"></div>
+
+<aside id="sidebar">
+  <header>
+    <h1>🚚 NZ Truck Tracker</h1>
+    <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
+  </header>
+  <ul id="truckList" aria-label="Trucks"></ul>
+  <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>
+</aside>
+
+<section id="panel" class="hidden" role="region" aria-label="Truck details">
+  <button id="closePanel" title="Close" aria-label="Close">×</button>
+  <div class="plate" id="pPlate">—</div>
+  <div class="route" id="pRoute">—</div>
+  <div class="driver" id="pDriver"></div>
+  <div class="progress"><div class="bar" aria-hidden="true"><div id="pBar"></div></div><span id="pPct">0%</span></div>
+  <div class="ends"><span id="pFrom"></span><span id="pTo"></span></div>
+  <div class="grid">
+    <div><span class="lbl">Speed</span><b id="pSpeed">—</b></div>
+    <div><span class="lbl">Remaining</span><b id="pRemain">—</b></div>
+    <div><span class="lbl">ETA (NZ time)</span><b id="pEta">—</b></div>
+    <div><span class="lbl">Last updated</span><b id="pUpdated">—</b></div>
+  </div>
+  <div class="status" id="pStatus"></div>
+  <label class="toggle"><input type="checkbox" id="follow" checked /> Follow truck</label>
+</section>
+
+<noscript>This app needs JavaScript.</noscript>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js" integrity="sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp" crossorigin="anonymous"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

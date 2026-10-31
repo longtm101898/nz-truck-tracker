@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@page { size: A4; margin: 14mm 15mm 14mm 15mm; }
+:root { --a:#0f766e; --a2:#e6f4f2; --ink:#1f2933; --mut:#5b6670; --line:#dfe4e8; }
+* { box-sizing:border-box; }
+body { font-family:'Be Vietnam Pro',sans-serif; color:var(--ink); font-size:10pt; line-height:1.5; margin:0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.page { page-break-after:always; break-after:page; }
+.page:last-child { page-break-after:auto; break-after:auto; }
+.hero { border-left:6px solid var(--a); padding:2mm 0 2mm 5mm; margin-bottom:5mm; }
+.kicker { color:var(--a); font-weight:600; font-size:8.5pt; letter-spacing:.12em; text-transform:uppercase; }
+h1 { font-size:24pt; margin:1mm 0 1mm; font-weight:700; letter-spacing:-.01em; }
+.lead { color:var(--mut); font-size:11pt; margin:0; }
+h2 { font-size:13pt; color:var(--a); margin:5mm 0 2.5mm; font-weight:700; display:flex; align-items:center; gap:2.5mm; }
+h2 .n { background:var(--a); color:#fff; border-radius:50%; width:6.5mm; height:6.5mm; display:inline-flex; align-items:center; justify-content:center; font-size:9.5pt; }
+h3 { font-size:10.5pt; margin:3mm 0 1.5mm; }
+p { margin:0 0 2mm; }
+a { color:var(--a); font-weight:600; text-decoration:none; border-bottom:1px solid var(--a); }
+.demo { display:inline-block; background:var(--a2); border:1px solid #b9dfd9; border-radius:2mm; padding:1.5mm 3.5mm; margin:1mm 0 3mm; font-size:9.5pt; }
+figure { margin:0; }
+figure img { width:100%; display:block; border:1px solid var(--line); border-radius:2mm; }
+figcaption { color:var(--mut); font-size:8pt; margin-top:1.2mm; }
+.feat { display:grid; grid-template-columns:1fr 44mm; gap:6mm; align-items:start; }
+ul { margin:0; padding-left:4.5mm; }
+li { margin-bottom:1.3mm; }
+li::marker { color:var(--a); }
+code { font-family:'IBM Plex Mono',monospace; font-size:8.5pt; background:#f2f4f5; padding:0 1mm; border-radius:1mm; }
+table { width:100%; border-collapse:collapse; font-size:8.8pt; }
+th { text-align:left; background:var(--a); color:#fff; font-weight:600; padding:1.8mm 2.2mm; }
+td { padding:1.6mm 2.2mm; border-bottom:1px solid var(--line); vertical-align:top; }
+tr:nth-child(even) td { background:#f8fafa; }
+td:first-child { font-weight:600; white-space:nowrap; }
+td:nth-child(2) { font-weight:600; color:var(--a); }
+.note { color:var(--mut); font-size:8.3pt; margin-top:1.5mm; }
+.flow { display:flex; align-items:stretch; gap:0; margin:2mm 0 1mm; }
+.box { flex:1; border:1.2px solid var(--a); border-radius:2mm; padding:2mm 2mm; background:#fff; text-align:center; font-size:8.4pt; line-height:1.35; }
+.box b { display:block; font-size:9pt; color:var(--ink); }
+.box span { color:var(--mut); }
+.box.hl { background:var(--a2); }
+.arr { width:6mm; display:flex; align-items:center; justify-content:center; color:var(--a); font-weight:700; font-size:12pt; flex:0 0 6mm; }
+.panel { border:1px solid var(--line); border-radius:2.5mm; padding:3mm 3.5mm 2.5mm; margin-bottom:3.5mm; }
+.panel .t { font-weight:700; font-size:9.5pt; margin-bottom:1mm; }
+.panel .t small { color:var(--mut); font-weight:400; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:5mm; }
+.rm { display:grid; grid-template-columns:1fr 1fr; gap:3.5mm; }
+.card { border:1px solid var(--line); border-top:3px solid var(--a); border-radius:2mm; padding:2.5mm 3mm; font-size:9pt; }
+.card b { display:block; margin-bottom:.8mm; }
+.foot { margin-top:5mm; padding-top:2.5mm; border-top:1px solid var(--line); color:var(--mut); font-size:7.8pt; display:flex; justify-content:space-between; }
+
+.cols { columns:2; column-gap:7mm; font-size:9.3pt; }
+.cols li { break-inside:avoid; }
+.gal { display:grid; grid-template-columns:1fr 48mm; gap:6mm; align-items:start; }
+code { padding:0 .6mm !important; }
+.box { font-size:7.8pt !important; padding:2mm 1.4mm !important; }
+.box b { font-size:8.6pt !important; }
+.box code { font-size:7.4pt; background:none; padding:0 !important; }
+.arr { flex:0 0 4.5mm !important; width:4.5mm !important; }
+.figmain img { width:100%; }
+.main img { width:86%; margin:0 auto; }
+.main figcaption { text-align:center; }
+.cols { font-size:9pt !important; }
+</style></head><body>
+
+<section class="page">
+  <div class="hero">
+    <div class="kicker">Web app overview · Demo</div>
+    <h1>NZ Truck Tracker</h1>
+    <p class="lead">Live truck positions on a map of New Zealand</p>
+  </div>
+
+  <h2><span class="n">1</span>Overview</h2>
+  <p><b>NZ Truck Tracker</b> is a web app that shows truck positions in real time on a map of New Zealand, so dispatchers and customers waiting for deliveries can <b>track vehicles live</b>. The demo simulates <b>7 trucks</b> on real roads; click a truck to see where it is, how fast it is going and when it will arrive.</p>
+  <p>Goal: show a smooth tracking experience built on an open-source stack with no API keys, using the same data format (GTFS-Realtime VehiclePosition) as a future production system.</p>
+  <div class="demo">Live demo: <a href="https://nz-truck-tracker-demo.netlify.app">nz-truck-tracker-demo.netlify.app</a></div>
+
+  <figure class="main">
+    <img src="../screenshot.png">
+    <figcaption>Desktop view: truck HWY361 on Christchurch → Dunedin; the detail panel shows speed, progress, remaining distance and ETA in NZ time.</figcaption>
+  </figure>
+
+  <h2><span class="n">2</span>Key features</h2>
+  <div class="feat2"><ul class="cols">
+      <li><b>7 real routes:</b> Auckland → Hamilton, Auckland → Tauranga, Wellington → Palmerston North, Christchurch → Dunedin, Napier → Taupō, Hamilton → New Plymouth, Christchurch → Nelson.</li>
+      <li><b>Smooth motion between GPS pings</b> (every 10–25 s per truck): snap to route + dead-reckoning + <code>requestAnimationFrame</code>; trucks never move backwards.</li>
+      <li><b>Truck icons rotate with the road bearing</b>; the distance already travelled is greyed out on the route line.</li>
+      <li><b>Detail panel on click/tap:</b> plate, route, driver, speed, progress %, remaining km, ETA in NZ time (<code>Pacific/Auckland</code>, NZDT) and last updated.</li>
+      <li><b>Signal-loss handling:</b> after ~75 s without a ping the truck stops at its last known position and shows <i>Signal lost</i>; dropped connections reconnect automatically.</li>
+      <li><b>English UI (<code>en-NZ</code>), mobile-friendly and accessible:</b> bottom sheet on phones, enlarged tap targets, ARIA labels, Enter/Space/Esc keys.</li>
+    </ul></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0"><span class="n">3</span>Technology stack</h2>
+  <table>
+    <tr><th style="width:22%">Layer</th><th style="width:22%">Technology</th><th>Role</th><th style="width:19%">License</th></tr>
+    <tr><td>Map (client)</td><td>MapLibre GL JS 5.24.0</td><td>Renders the vector map, routes and truck markers; loaded from a CDN with integrity checks (SRI)</td><td>BSD-3-Clause</td></tr>
+    <tr><td>Basemap</td><td>OpenFreeMap</td><td>“liberty” style; free, no API key (no SLA)</td><td>Free, attribution required</td></tr>
+    <tr><td>Map data</td><td>OpenStreetMap</td><td>Source data for the basemap and routes</td><td>ODbL</td></tr>
+    <tr><td>Route geometry</td><td>OSRM</td><td>Generated <b>once</b> for the 7 routes and stored statically; no OSRM calls at runtime</td><td>ODbL derived data</td></tr>
+    <tr><td>Data format</td><td>GTFS-Realtime VehiclePosition</td><td><code>FeedMessage</code> schema (JSON): position, bearing, speed, trip, plate</td><td>Open standard</td></tr>
+    <tr><td>Server (SSE mode)</td><td>Node.js ≥ 18, SSE</td><td>Lightweight HTTP server with no external libraries; pushes truck positions to the browser in real time</td><td>MIT (project code)</td></tr>
+    <tr><td>Static mode</td><td>In-browser simulator</td><td>The same simulator runs in the browser, so the demo needs no backend</td><td>MIT (project code)</td></tr>
+    <tr><td>Client logic</td><td>JavaScript (ES modules)</td><td>Route snapping and interpolation, dead-reckoning, ETA in <code>Pacific/Auckland</code> time</td><td>MIT (project code)</td></tr>
+    <tr><td>Hosting</td><td>Netlify</td><td>Hosts the static build with security and cache headers; also runs on Cloudflare Pages, GitHub Pages</td><td>Free tier</td></tr>
+  </table>
+  <p class="note">No API keys required. The attribution “© OpenStreetMap contributors, OpenFreeMap, OpenMapTiles” is always visible on the map.</p>
+
+  <h2><span class="n">4</span>Architecture</h2>
+  <div class="panel">
+    <div class="t">Current demo <small>(two modes, one client)</small></div>
+    <div class="flow">
+      <div class="box"><b>Route data</b><span>7 routes from OSRM (static)</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Simulator</b><span>Noisy GPS pings, 10–25 s per truck</span></div>
+      <div class="arr">→</div>
+      <div class="box hl"><b>Feed GTFS-RT</b><span>SSE from a Node.js server<br>or directly in the browser</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Client</b><span>Snap + dead-reckoning + rAF</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>MapLibre GL JS</b><span>Basemap OpenFreeMap</span></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="t">Proposed production pipeline</div>
+    <div class="flow">
+      <div class="box"><b>GPS device</b><span>In-vehicle or driver app, pings every 10–30 s</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Traccar</b><span>Ingests data, filters noise, stores history</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>Valhalla</b><span><code>trace_route</code>, costing <code>truck</code></span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>PostGIS</b><span>Progress %, remaining km, ETA</span></div>
+      <div class="arr">→</div>
+      <div class="box hl"><b>WebSocket / SSE</b><span>VehiclePosition (GTFS-RT)</span></div>
+      <div class="arr">→</div>
+      <div class="box"><b>MapLibre</b><span>Client unchanged</span></div>
+    </div>
+  </div>
+  <p>Key point: the client depends only on the VehiclePosition format, so going to production means replacing the simulator with the real pipeline while the UI stays the same.</p>
+
+
+</section>
+<section class="page">
+  <h2 style="margin-top:0"><span class="n">5</span>Next steps</h2>
+  <div class="rm">
+    <div class="card"><b>Real GPS data</b>Connect GPS devices through Traccar in place of the simulator.</div>
+    <div class="card"><b>Truck map matching</b>Valhalla <code>trace_route</code> (costing <code>truck</code>): one engine for both routing and map matching.</div>
+    <div class="card"><b>Progress and ETA in PostGIS</b><code>ST_LineLocatePoint</code>, with ETA adjusted to actual speed.</div>
+    <div class="card"><b>Phase 2</b>Self-hosted NZ PMTiles basemap (Planetiler, CDN); protobuf when needed; mobile app (maplibre-native / flutter_map).</div>
+  </div>
+
+  <h2><span class="n">6</span>Screenshots</h2>
+  <div class="gal">
+    <figure><img src="../screenshot-overview.png"><figcaption>All of New Zealand with the 7 routes and the truck list.</figcaption></figure>
+    <figure><img src="../screenshot-mobile.png"><figcaption>Mobile view (bottom sheet).</figcaption></figure>
+  </div>
+  <div class="foot"><span>NZ Truck Tracker · v0.1.0</span><span>nz-truck-tracker-demo.netlify.app</span></div>
+</section>
+</body></html>
