@@ -11,7 +11,8 @@ const LOCALE = 'en-NZ';
 const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profile duration
 const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
 const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
-const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
+const phone = window.matchMedia('(max-width: 700px)');
+const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
 const homePadding = () => isPhone()
   ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.38) + 30 }
@@ -24,10 +25,7 @@ const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
 const vehicles = new Map();     // vehicle id -> state
 let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, lastTraveledAt = 0, follow = true;
-
-const map = new maplibregl.Map({ container: 'map', style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
-map.addControl(new maplibregl.NavigationControl(), 'top-right');
-map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+let map = null, returnFocus = null;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
 function truckIcon(color) {
@@ -45,18 +43,108 @@ const empty = () => ({ type: 'FeatureCollection', features: [] });
 const fc = (features) => ({ type: 'FeatureCollection', features });
 
 async function init() {
+  $('closePanel').onclick = () => select(null);
+  $('follow').onchange = (e) => setFollow(e.target.checked);
+  $('showPings').onchange = syncPingsVisibility;
+  $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(true); };
+  $('truckList').addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-id]');
+    if (button) select(button.dataset.id, button);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
+  });
+  phone.addEventListener('change', syncSidebar);
   let routesFC;
   try {
     const res = await fetch(config.routesUrl);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     routesFC = await res.json();
-  } catch (err) { setStatus('offline', `Could not load routes (${err.message})`); return; }
-  routesFC.features.forEach((f, i) => {
-    const [from, to] = String(f.properties.name).split(/\s*→\s*/);
-    routes.set(f.properties.id, { feature: f, line: Geo.prepare(f.geometry.coordinates), color: COLORS[i % COLORS.length], name: f.properties.name, from, to });
-  });
-  if (!map.isStyleLoaded()) await new Promise((r) => map.once('load', r));
+    routesFC.features.forEach((f, i) => {
+      const [from, to] = String(f.properties.name).split(/\s*→\s*/);
+      routes.set(f.properties.id, { feature: f, line: Geo.prepare(f.geometry.coordinates), color: COLORS[i % COLORS.length], name: f.properties.name, from, to });
+    });
+  } catch (err) { setStatus('offline', `Could not load routes (${err.message})`); loadMap(); return; }
+  loadMap();
+  requestAnimationFrame(frame);
+  setInterval(renderList, 2000);
 
+  const handlers = { onConfig, onFeed, onStatus: setStatus };
+  try {
+    if (config.mode === 'local') await localSource(routesFC, config.sim, handlers);
+    else sseSource(config.streamUrl, handlers);
+  } catch (err) { setStatus('offline', `Could not start tracking (${err.message})`); }
+}
+
+function loadMap(retryLibrary = false) {
+  const retry = $('retryMap'), status = $('mapStatus');
+  retry.hidden = true;
+  if (!$('mapFallback').hidden) status.textContent = 'Loading map…';
+  let candidate, library = $('mapLibrary'), settled = false;
+  const fail = () => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    candidate?.remove();
+    map = null;
+    status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
+    $('mapFallback').hidden = false;
+    retry.hidden = false;
+  };
+  const onMapError = (event) => {
+    if (event.tile) return;
+    if (event.error?.url === STYLE || (event.source?.type === 'vector' && event.source.url)) fail();
+  };
+  const start = () => {
+    if (settled) return;
+    const container = $('map');
+    try {
+      candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
+      candidate.on('error', onMapError);
+      candidate.once('load', () => {
+        if (settled) return;
+        map = candidate;
+        try { setupMap(); } catch { fail(); return; }
+        settled = true;
+        cleanup();
+        if ($('mapFallback').contains(document.activeElement)) candidate.getCanvas().focus();
+        $('mapFallback').hidden = true;
+      });
+    } catch {
+      if (!candidate) {
+        const emptyContainer = container.cloneNode(false);
+        emptyContainer.classList.remove('maplibregl-map');
+        container.replaceWith(emptyContainer);
+      }
+      fail();
+    }
+  };
+  const timeout = setTimeout(fail, 15000);
+  const cleanup = () => {
+    clearTimeout(timeout);
+    candidate?.off('error', onMapError);
+    library.removeEventListener('load', start);
+    library.removeEventListener('error', fail);
+  };
+  if (window.maplibregl) start();
+  else {
+    if (retryLibrary) {
+      const previous = library;
+      library = document.createElement('script');
+      library.id = previous.id;
+      library.integrity = previous.integrity;
+      library.crossOrigin = previous.crossOrigin;
+      library.src = previous.src;
+      previous.replaceWith(library);
+    }
+    library.addEventListener('load', start, { once: true });
+    library.addEventListener('error', fail, { once: true });
+  }
+}
+
+function setupMap() {
+  map.addControl(new maplibregl.NavigationControl(), 'top-right');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
   for (const [id, r] of routes) map.addImage('truck-' + id, truckIcon(r.color), { pixelRatio: 2 });
   map.addSource('routes', { type: 'geojson', data: fc([...routes.values()].map((r) => ({ ...r.feature, properties: { id: r.feature.properties.id, color: r.color } }))) });
   const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 12, b];
@@ -83,24 +171,26 @@ async function init() {
     if (!hits.length) return;
     const d = (f) => { const q = map.project(f.geometry.coordinates); return (q.x - x) ** 2 + (q.y - y) ** 2; };
     hits.sort((a, b) => d(a) - d(b));
-    select(hits[0].properties.id);
+    select(hits[0].properties.id, map.getCanvas());
   });
   map.on('mouseenter', 'trucks', () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'trucks', () => { map.getCanvas().style.cursor = ''; });
   // user panning/zooming turns off follow mode instead of fighting the camera
   map.on('dragstart', () => setFollow(false));
-  $('closePanel').onclick = () => select(null);
-  $('follow').onchange = (e) => setFollow(e.target.checked);
-  $('showPings').onchange = (e) => map.setLayoutProperty('pings', 'visibility', e.target.checked ? 'visible' : 'none');
-  $('truckList').addEventListener('click', (e) => { const li = e.target.closest('li[data-id]'); if (li) select(li.dataset.id); });
-  $('truckList').addEventListener('keydown', (e) => { const li = e.target.closest('li[data-id]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(li.dataset.id); $('closePanel').focus(); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) { const id = selectedId; select(null); $('truckList').querySelector(`li[data-id="${CSS.escape(id)}"]`)?.focus(); } });
+  syncPingsVisibility();
+  pingsDirty = true;
+  if (selectedId) renderSelectionMap(vehicles.get(selectedId));
+}
 
-  const handlers = { onConfig, onFeed, onStatus: setStatus };
-  if (config.mode === 'local') await localSource(routesFC, config.sim, handlers);
-  else sseSource(config.streamUrl, handlers);
-  requestAnimationFrame(frame);
-  setInterval(renderList, 2000);
+function syncPingsVisibility() {
+  map?.setLayoutProperty('pings', 'visibility', $('showPings').checked ? 'visible' : 'none');
+}
+
+function syncSidebar() {
+  const sidebar = $('sidebar');
+  const inert = isPhone() && !!selectedId;
+  if (inert && sidebar.contains(document.activeElement)) $('closePanel').focus();
+  sidebar.inert = inert;
 }
 
 function setFollow(on) { follow = on; $('follow').checked = on; }
@@ -185,10 +275,10 @@ function frame(t) {
     if (s.bearing == null) s.bearing = pt.bearing;
     const d = ((pt.bearing - s.bearing + 540) % 360) - 180;                  // shortest turn
     s.bearing = (s.bearing + d * Math.min(1, dt * 6) + 360) % 360;
-    feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt.p }, properties: { id: s.id, icon: 'truck-' + s.routeId, bearing: s.bearing, plate: s.plate } });
+    if (map) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt.p }, properties: { id: s.id, icon: 'truck-' + s.routeId, bearing: s.bearing, plate: s.plate } });
   }
-  map.getSource('trucks').setData(fc(feats));
-  if (pingsDirty) {
+  map?.getSource('trucks').setData(fc(feats));
+  if (map && pingsDirty) {
     pingsDirty = false;
     const pf = [];
     for (const s of vehicles.values()) s.pings.forEach((p, i) => pf.push({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { o: (i + 1) / s.pings.length } }));
@@ -196,11 +286,11 @@ function frame(t) {
   }
   const s = selectedId && vehicles.get(selectedId);
   if (s) {
-    if (t - lastTraveledAt > 200) {      // slicing a 9k-vertex line every frame is wasteful
+    if (map && t - lastTraveledAt > 200) {      // slicing a 9k-vertex line every frame is wasteful
       lastTraveledAt = t;
       map.getSource('traveled').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Geo.slice(routes.get(s.routeId).line, 0, s.displayDist) } });
     }
-    if (follow && !map.isMoving()) map.jumpTo({ center: s.pos });
+    if (map && follow && !map.isMoving()) map.jumpTo({ center: s.pos });
     if (t - (s.panelAt || 0) > 500) { s.panelAt = t; renderPanel(s); }
   }
   requestAnimationFrame(frame);
@@ -239,7 +329,7 @@ function renderPanel(s) {
     : `● On the way · GPS fix ${fmtNum(s.snapErr)} m from route`;
 }
 
-const listItems = new Map();     // vehicle id -> { li, sp, rt, bar }
+const listItems = new Map();     // vehicle id -> reusable list entry
 function renderList() {
   const ul = $('truckList'), t = now();
   for (const [id, it] of listItems) if (!vehicles.has(id)) { it.li.remove(); listItems.delete(id); }
@@ -249,47 +339,65 @@ function renderList() {
     let it = listItems.get(s.id);
     if (!it) {
       const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-      const li = el('li', ''); li.dataset.id = s.id; li.tabIndex = 0; li.setAttribute('role', 'button');
+      const li = el('li', ''), button = el('button', '');
+      button.type = 'button'; button.dataset.id = s.id;
       const pl = el('span', 'pl'), sw = el('i', 'sw'), plt = el('span', '');
       pl.append(sw, plt);
       const sp = el('span', 'sp'), rt = el('span', 'rt'), mini = el('span', 'mini'), bar = el('i', '');
-      mini.setAttribute('aria-hidden', 'true'); mini.append(bar); li.append(pl, sp, rt, mini);
-      it = { li, sw, plt, sp, rt, bar }; listItems.set(s.id, it);
+      mini.setAttribute('aria-hidden', 'true'); mini.append(bar); button.append(pl, sp, rt, mini); li.append(button);
+      it = { li, button, sw, plt, sp, rt, bar }; listItems.set(s.id, it);
     }
     const speedText = isStale(s, t) ? 'No signal' : st.arrived ? 'Arrived' : `${fmtNum(kmh(s, t))} km/h`;
     it.sw.style.background = r.color; it.bar.style.background = r.color;
     it.plt.textContent = s.plate; it.sp.textContent = speedText;
     it.rt.textContent = `${r.name} · ${fmtNum(st.pct)}%`; it.bar.style.width = st.pct.toFixed(1) + '%';
-    it.li.classList.toggle('active', s.id === selectedId);
-    it.li.setAttribute('aria-pressed', String(s.id === selectedId));
-    it.li.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${speedText}`);
+    it.button.classList.toggle('active', s.id === selectedId);
+    it.button.setAttribute('aria-pressed', String(s.id === selectedId));
+    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${speedText}`);
     if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
   });
 }
 
-function select(id) {
+function select(id, trigger) {
   if (id && !vehicles.has(id)) id = null;
+  const wasSelected = selectedId;
   selectedId = id;
   $('panel').classList.toggle('hidden', !id);
-  if (!id) {
+  syncSidebar();
+  const s = vehicles.get(id);
+  if (s) {
+    if (trigger) returnFocus = trigger;
+    setFollow(true);
+    renderPanel(s);
+    if (trigger) $('closePanel').focus();
+  }
+  renderSelectionMap(s);
+  renderList();
+  if (!id && wasSelected) {
+    (returnFocus?.isConnected ? returnFocus : $('fleetTitle')).focus();
+    returnFocus = null;
+  }
+}
+
+function renderSelectionMap(s) {
+  if (!map) return;
+  if (!s) {
     map.getSource('traveled').setData(empty()); map.getSource('endpoints').setData(empty());
     map.setPaintProperty('routes', 'line-opacity', 0.75);
-    map.flyTo(homeCamera()); renderList(); return;
+    map.flyTo(homeCamera()); return;
   }
-  const s = vehicles.get(id), r = routes.get(s.routeId), c = r.line.coords;
+  const r = routes.get(s.routeId), c = r.line.coords;
   map.setPaintProperty('routes', 'line-opacity', ['case', ['==', ['get', 'id'], s.routeId], 0.95, 0.15]);
   map.getSource('endpoints').setData(fc([
     { type: 'Feature', properties: { c: '#16a34a' }, geometry: { type: 'Point', coordinates: c[0] } },
     { type: 'Feature', properties: { c: '#dc2626' }, geometry: { type: 'Point', coordinates: c[c.length - 1] } }]));
   lastTraveledAt = 0;
-  setFollow(true);
   // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
   const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
   map.flyTo({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
-  renderPanel(s); renderList();
 }
 
 init();
 
 // read-only debug handle (used by automated browser tests)
-window.__tracker = { map, vehicles, routes, get selectedId() { return selectedId; } };
+window.__tracker = { get map() { return map; }, vehicles, routes, get selectedId() { return selectedId; } };
