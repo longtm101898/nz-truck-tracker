@@ -89,6 +89,7 @@ function loadMap(retryLibrary = false) {
   retry.hidden = true;
   if (!$('mapFallback').hidden) status.textContent = 'Loading map…';
   let candidate, library = $('mapLibrary'), settled = false;
+  let vectorTileLoaded = false, vectorTileFailed = false;
   const fail = () => {
     if (settled) return;
     settled = true;
@@ -100,8 +101,14 @@ function loadMap(retryLibrary = false) {
     retry.hidden = false;
   };
   const onMapError = (event) => {
-    if (event.tile) return;
+    if (event.tile) {
+      if (event.source?.type === 'vector') vectorTileFailed = true;
+      return;
+    }
     if (event.error?.url === STYLE || (event.source?.type === 'vector' && event.source.url)) fail();
+  };
+  const onSourceData = (event) => {
+    if (event.tile && event.source?.type === 'vector') vectorTileLoaded = true;
   };
   const start = () => {
     if (settled) return;
@@ -109,8 +116,10 @@ function loadMap(retryLibrary = false) {
     try {
       candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
       candidate.on('error', onMapError);
+      candidate.on('sourcedata', onSourceData);
       candidate.once('load', () => {
         if (settled) return;
+        if (vectorTileFailed && !vectorTileLoaded) { fail(); return; }
         map = candidate;
         try { setupMap(); } catch { fail(); return; }
         settled = true;
@@ -131,6 +140,7 @@ function loadMap(retryLibrary = false) {
   const cleanup = () => {
     clearTimeout(timeout);
     candidate?.off('error', onMapError);
+    candidate?.off('sourcedata', onSourceData);
     library.removeEventListener('load', start);
     library.removeEventListener('error', fail);
   };
