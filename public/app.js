@@ -32,6 +32,8 @@ const vehicles = new Map();     // vehicle id -> state
 let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, follow = true;
 let trucksDirty = true, lastTrucksAt = -Infinity, lastTraveledAt = -Infinity, traveledDist = null, lastFollowAt = -Infinity;
 let map = null, returnFocus = null;
+let motionPaused = false;
+const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
 function truckIcon(color) {
@@ -50,7 +52,10 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 
 async function init() {
   $('closePanel').onclick = () => select(null);
-  setFollow(!reducedMotion.matches);
+  motionPaused = $('pauseMotion').checked;
+  setFollow(!reduceAnimation());
+  $('pauseMotion').onchange = (e) => { motionPaused = e.target.checked; syncMotion(); };
+  syncMotion();
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
@@ -62,9 +67,7 @@ async function init() {
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
-  reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) { setFollow(false); map?.stop(); }
-  });
+  reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
     const res = await fetch(config.routesUrl);
@@ -215,6 +218,11 @@ function syncSidebar() {
 
 function setFollow(on) { follow = on; $('follow').checked = on; }
 
+function syncMotion() {
+  document.documentElement.classList.toggle('motion-paused', motionPaused);
+  if (reduceAnimation()) { setFollow(false); map?.stop(); }
+}
+
 function setStatus(state, text) {
   $('conn').className = 'dot ' + (state === 'live' ? 'on' : state === 'offline' ? 'err' : '');
   $('connText').textContent = text || { live: 'Live', connecting: 'Connecting…', offline: 'Offline – retrying…' }[state];
@@ -271,9 +279,9 @@ function onEntity(ent, headerTs, full = false) {
 const now = () => performance.now();
 
 /** Dead-reckoned distance along the route right now (bounded so a lost signal does not run away). */
-function targetDist(s, t) {
+function targetDist(s, t, reduced) {
   const line = routes.get(s.routeId).line;
-  if (reducedMotion.matches || s.status === 'STOPPED_AT') return s.anchorDist;
+  if (reduced || s.status === 'STOPPED_AT') return s.anchorDist;
   const elapsed = Math.min(Math.max(0, t - s.anchorAt), staleMs);
   return Math.min(line.length, s.anchorDist + s.speed * simSpeed * elapsed / 1000);
 }
@@ -281,11 +289,12 @@ const isStale = (s, t) => t - s.anchorAt > staleMs;
 
 function frame(t) {
   const dt = lastFrame == null ? 0 : Math.min(0.25, (t - lastFrame) / 1000); lastFrame = t;
+  const reduced = reduceAnimation();
   for (const s of vehicles.values()) {
     const line = routes.get(s.routeId).line;
-    const target = targetDist(s, t), err = target - s.displayDist;
+    const target = targetDist(s, t, reduced), err = target - s.displayDist;
     const v = isStale(s, t) || s.status === 'STOPPED_AT' ? 0 : s.speed * simSpeed;
-    if (reducedMotion.matches || Math.abs(err) > SNAP_JUMP_M || (err > 0 && err < 0.05)) s.displayDist = target;
+    if (reduced || Math.abs(err) > SNAP_JUMP_M || (err > 0 && err < 0.05)) s.displayDist = target;
     else if (err > 0) s.displayDist += Math.min(err, v * dt + err * Math.min(1, dt / CATCH_UP_S)); // ease forward, never past the target
     // err <= 0: marker is ahead of the estimate -> hold (never move backwards)
     s.displayDist = Math.min(line.length, Math.max(0, s.displayDist));
@@ -297,7 +306,7 @@ function frame(t) {
     }
     const previous = s.bearing ?? s.heading;
     const d = ((s.heading - previous + 540) % 360) - 180;                    // shortest turn
-    s.bearing = reducedMotion.matches || Math.abs(d) < 0.1
+    s.bearing = reduced || Math.abs(d) < 0.1
       ? s.heading : (previous + d * Math.min(1, dt * 6) + 360) % 360;
     if (s.bearing !== previous) trucksDirty = true;
   }
@@ -403,7 +412,7 @@ function select(id, trigger) {
   const s = vehicles.get(id);
   if (s) {
     if (trigger) returnFocus = trigger;
-    if (id !== wasSelected) setFollow(!reducedMotion.matches);
+    if (id !== wasSelected) setFollow(!reduceAnimation());
     renderPanel(s);
     if (trigger) $('closePanel').focus();
   }
@@ -434,7 +443,7 @@ function renderSelectionMap(s) {
 }
 
 function moveCamera(options) {
-  if (reducedMotion.matches) map.jumpTo(options);
+  if (reduceAnimation()) map.jumpTo(options);
   else map.flyTo(options);
 }
 

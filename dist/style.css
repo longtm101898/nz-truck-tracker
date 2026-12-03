@@ -23,7 +23,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #truckList .sp { font-size: 12px; color: #2563eb; font-weight: 600; }
 #truckList .mini { grid-column: 1 / -1; height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
 #truckList .mini > i { display: block; height: 100%; background: #f59e0b; }
-.toggle { font-size: 13px; color: #444; display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.toggle { font-size: 13px; color: #444; display: flex; gap: 6px; align-items: center; min-height: 24px; margin-top: 6px; }
 #panel { position: absolute; right: 12px; bottom: 28px; width: 340px; background: #fff; border-radius: 14px;
   box-shadow: 0 6px 24px rgba(0,0,0,.22); padding: 16px; }
 #panel.hidden { display: none; }
@@ -54,4 +54,5 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
   .maplibregl-ctrl-bottom-left { display: none; }   /* scale bar only */
 }
 
+.motion-paused #pBar { transition: none; }
 @media (prefers-reduced-motion: reduce) { #pBar { transition: none; } }
