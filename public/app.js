@@ -92,7 +92,8 @@ function loadMap(retryLibrary = false) {
     retry.hidden = false;
   };
   const onMapError = (event) => {
-    if (!event.tile && event.error?.url === STYLE) fail();
+    if (event.tile) return;
+    if (event.error?.url === STYLE || (event.source?.type === 'vector' && event.source.url)) fail();
   };
   const start = () => {
     if (settled) return;
