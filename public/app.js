@@ -91,11 +91,14 @@ function loadMap(retryLibrary = false) {
     $('mapFallback').hidden = false;
     retry.hidden = false;
   };
+  const onMapError = (event) => {
+    if (!event.tile && event.error?.url === STYLE) fail();
+  };
   const start = () => {
     if (settled) return;
     try {
       candidate = new maplibregl.Map({ container: 'map', style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
-      candidate.on('error', fail);
+      candidate.on('error', onMapError);
       candidate.once('load', () => {
         if (settled) return;
         map = candidate;
@@ -110,7 +113,7 @@ function loadMap(retryLibrary = false) {
   const timeout = setTimeout(fail, 15000);
   const cleanup = () => {
     clearTimeout(timeout);
-    candidate?.off('error', fail);
+    candidate?.off('error', onMapError);
     library.removeEventListener('load', start);
     library.removeEventListener('error', fail);
   };
