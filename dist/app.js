@@ -99,11 +99,15 @@ function loadMap(retryLibrary = false) {
     $('mapFallback').hidden = false;
     retry.hidden = false;
   };
+  const onMapError = (event) => {
+    if (!event.tile && event.error?.url === STYLE) fail();
+  };
   const start = () => {
     if (settled) return;
+    const container = $('map');
     try {
-      candidate = new maplibregl.Map({ container: 'map', style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
-      candidate.on('error', fail);
+      candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
+      candidate.on('error', onMapError);
       candidate.once('load', () => {
         if (settled) return;
         map = candidate;
@@ -113,12 +117,19 @@ function loadMap(retryLibrary = false) {
         if ($('mapFallback').contains(document.activeElement)) candidate.getCanvas().focus();
         $('mapFallback').hidden = true;
       });
-    } catch { fail(); }
+    } catch {
+      if (!candidate) {
+        const emptyContainer = container.cloneNode(false);
+        emptyContainer.classList.remove('maplibregl-map');
+        container.replaceWith(emptyContainer);
+      }
+      fail();
+    }
   };
   const timeout = setTimeout(fail, 15000);
   const cleanup = () => {
     clearTimeout(timeout);
-    candidate?.off('error', fail);
+    candidate?.off('error', onMapError);
     library.removeEventListener('load', start);
     library.removeEventListener('error', fail);
   };
