@@ -37,7 +37,7 @@ npm run build             # creates dist/ (index.html, app.js, sim.js, routes.ge
 cd dist && python3 -m http.server 8090   # try it locally: http://localhost:8090
 ```
 
-`SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). Use `OUT_DIR=/tmp/x npm run build` to build into a different directory (the target directory is deleted and recreated).
+`SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). Use `OUT_DIR=/tmp/x npm run build` to build into a different directory. The target must be new, empty, or marked as output from a previous build. Successful builds replace that output, so don't store other files there.
 
 The build includes a `_headers` file (Netlify/Cloudflare Pages): `nosniff`, `Referrer-Policy`, `Permissions-Policy`, and a 1-hour cache for `routes.geojson`. A strict CSP is deliberately **not** set, because MapLibre needs `blob:` workers and external tiles/fonts. MapLibre is loaded from unpkg with SRI (`integrity`) – if you change its version, recompute the hashes.
 
@@ -47,6 +47,8 @@ Deploy the `dist/` folder (requires your own account):
 - **GitHub Pages**: push the repo, then Settings → Pages → deploy from a branch using the `/docs` folder (rename/copy `dist` to `docs`), or upload `dist/` with GitHub Actions. A `.nojekyll` file is already included.
 
 All paths are relative, so the site also works under a subpath (e.g. `https://<github-user>.github.io/nz-truck-tracker/`).
+
+Run `npm test` for the local build and simulation checks.
 
 ## Project structure
 
