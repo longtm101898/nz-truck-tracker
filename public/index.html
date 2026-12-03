@@ -11,10 +11,14 @@
 </head>
 <body>
 <div id="map" role="application" aria-label="Map of New Zealand with live truck positions"></div>
+<div id="mapFallback" hidden>
+  <p id="mapStatus" role="status" tabindex="-1"></p>
+  <button id="retryMap" type="button">Retry map</button>
+</div>
 
 <aside id="sidebar">
   <header>
-    <h1>🚚 NZ Truck Tracker</h1>
+    <h1 id="fleetTitle" tabindex="-1">🚚 NZ Truck Tracker</h1>
     <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
   </header>
   <ul id="truckList" aria-label="Trucks"></ul>
@@ -39,7 +43,7 @@
 </section>
 
 <noscript>This app needs JavaScript.</noscript>
-<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
-<script type="module" src="app.js"></script>
+<script async id="mapLibrary" src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+<script async type="module" src="app.js"></script>
 </body>
 </html>
