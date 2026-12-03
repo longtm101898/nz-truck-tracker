@@ -379,7 +379,7 @@ function select(id, trigger) {
   const s = vehicles.get(id);
   if (s) {
     if (trigger) returnFocus = trigger;
-    setFollow(!reducedMotion.matches);
+    if (id !== wasSelected) setFollow(!reducedMotion.matches);
     renderPanel(s);
     if (trigger) $('closePanel').focus();
   }
