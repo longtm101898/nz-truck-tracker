@@ -23,6 +23,8 @@ const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead o
 const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
 const TRUCK_UPDATE_MS = 1000 / 30;
 const FOLLOW_UPDATE_MS = 1000 / 15;
+const MAP_LIBRARY_TIMEOUT_MS = 4000;
+const BASEMAP_TIMEOUT_MS = 15000;
 
 const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
@@ -51,7 +53,7 @@ async function init() {
   setFollow(!reducedMotion.matches);
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
-  $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(true); };
+  $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
   $('truckList').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-id]');
     if (button) select(button.dataset.id, button);
@@ -84,11 +86,11 @@ async function init() {
   } catch (err) { setStatus('offline', `Could not start tracking (${err.message})`); }
 }
 
-function loadMap(retryLibrary = false) {
+function loadMap() {
   const retry = $('retryMap'), status = $('mapStatus');
   retry.hidden = true;
   if (!$('mapFallback').hidden) status.textContent = 'Loading map…';
-  let candidate, library = $('mapLibrary'), settled = false;
+  let candidate, script, timeout, settled = false;
   let vectorTileLoaded = false, vectorTileFailed = false;
   const fail = () => {
     if (settled) return;
@@ -112,6 +114,8 @@ function loadMap(retryLibrary = false) {
   };
   const start = () => {
     if (settled) return;
+    clearTimeout(timeout);
+    timeout = setTimeout(fail, BASEMAP_TIMEOUT_MS);
     const container = $('map');
     try {
       candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
@@ -136,27 +140,25 @@ function loadMap(retryLibrary = false) {
       fail();
     }
   };
-  const timeout = setTimeout(fail, 15000);
   const cleanup = () => {
     clearTimeout(timeout);
     candidate?.off('error', onMapError);
     candidate?.off('sourcedata', onSourceData);
-    library.removeEventListener('load', start);
-    library.removeEventListener('error', fail);
+    script?.removeEventListener('load', start);
+    script?.removeEventListener('error', fail);
+    script?.remove();
   };
   if (window.maplibregl) start();
   else {
-    if (retryLibrary) {
-      const previous = library;
-      library = document.createElement('script');
-      library.id = previous.id;
-      library.integrity = previous.integrity;
-      library.crossOrigin = previous.crossOrigin;
-      library.src = previous.src;
-      previous.replaceWith(library);
-    }
-    library.addEventListener('load', start, { once: true });
-    library.addEventListener('error', fail, { once: true });
+    const preload = $('mapLibrary');
+    script = document.createElement('script');
+    script.integrity = preload.integrity;
+    script.crossOrigin = preload.crossOrigin;
+    script.src = preload.href;
+    script.addEventListener('load', start, { once: true });
+    script.addEventListener('error', fail, { once: true });
+    timeout = setTimeout(fail, MAP_LIBRARY_TIMEOUT_MS);
+    document.head.append(script);
   }
 }
 
