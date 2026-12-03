@@ -26,7 +26,7 @@ npm start                 # or: node server.mjs
 | `PORT` / `HOST` | 8080 / 0.0.0.0 | Listening port and address |
 | `SIM_SPEED` | 8 | Time compression (1 = real time) |
 | `PING_MIN_S` / `PING_MAX_S` | 10 / 25 | Random GPS ping interval (seconds) |
-| `GPS_NOISE_M` | 15 | GPS noise standard deviation (metres) |
+| `GPS_NOISE_M` | 15 | GPS noise standard deviation (metres); set to 0 for no GPS noise |
 | `MAX_SSE_CLIENTS` | 500 | Maximum number of concurrent SSE connections |
 | `CORS_ORIGIN` | (empty) | Same-origin only by default; set e.g. `https://<your-domain>` if the client is served from another domain |
 
@@ -39,7 +39,7 @@ npm run build             # creates dist/ (index.html, app.js, sim.js, routes.ge
 cd dist && python3 -m http.server 8090   # try it locally: http://localhost:8090
 ```
 
-`SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). Use `OUT_DIR=/tmp/x npm run build` to build into a different directory. The target must be new, empty, or marked as output from a previous build. Successful builds replace that output, so don't store other files there.
+On **Node.js 24 LTS or newer**, `SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). The build and SSE server both reject invalid values, including `PING_MAX_S` below `PING_MIN_S`. Use `OUT_DIR=/tmp/x npm run build` to build into a different directory. The target must be new, empty, or marked as output from a previous build. Successful builds replace that output, so don't store other files there.
 
 The build includes a `_headers` file (Netlify/Cloudflare Pages): `nosniff`, `Referrer-Policy`, `Permissions-Policy`, and a 1-hour cache for `routes.geojson`. A strict CSP is deliberately **not** set, because MapLibre needs `blob:` workers and external tiles/fonts. MapLibre is loaded from unpkg with SRI (`integrity`) – if you change its version, recompute the hashes.
 

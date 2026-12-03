@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FleetSimulator } from './public/sim.js';
+import { readSimOptions } from './scripts/sim-options.mjs';
 import { SseClients } from './sse.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,15 +17,13 @@ const num = (name, def) => { const v = Number(process.env[name] ?? def); if (!Nu
 const PORT = process.env.PORT === '0' ? 0 : num('PORT', 8080);
 if (!Number.isInteger(PORT) || PORT > 65535) throw new Error('PORT must be an integer between 0 and 65535');
 const HOST = process.env.HOST || '0.0.0.0';
-const SIM_SPEED = num('SIM_SPEED', 8);        // time compression (1 = real time)
-const PING_MIN_S = num('PING_MIN_S', 10);     // GPS ping interval, real seconds
-const PING_MAX_S = num('PING_MAX_S', 25);
-const GPS_NOISE_M = num('GPS_NOISE_M', 15);   // GPS noise std-dev, metres
+const simOptions = readSimOptions();
+const { simSpeed: SIM_SPEED, pingMinS: PING_MIN_S, pingMaxS: PING_MAX_S, gpsNoiseM: GPS_NOISE_M } = simOptions;
 const MAX_CLIENTS = num('MAX_SSE_CLIENTS', 500);
 const CORS_ORIGIN = process.env.CORS_ORIGIN || ''; // empty = same-origin only (no CORS header)
 
 const routesJson = fs.readFileSync(ROUTES_FILE, 'utf8');
-const sim = new FleetSimulator(JSON.parse(routesJson), { simSpeed: SIM_SPEED, pingMinS: PING_MIN_S, pingMaxS: PING_MAX_S, gpsNoiseM: GPS_NOISE_M });
+const sim = new FleetSimulator(JSON.parse(routesJson), simOptions);
 
 // ---- SSE ----
 const clients = new SseClients();
