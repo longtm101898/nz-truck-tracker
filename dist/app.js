@@ -54,7 +54,10 @@ async function init() {
   $('closePanel').onclick = () => select(null);
   motionPaused = $('pauseMotion').checked;
   setFollow(!reduceAnimation());
-  $('pauseMotion').onchange = (e) => { motionPaused = e.target.checked; syncMotion(); };
+  $('pauseMotion').onchange = $('panelPauseMotion').onchange = (e) => {
+    motionPaused = e.target.checked;
+    syncMotion();
+  };
   syncMotion();
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
@@ -230,6 +233,7 @@ function syncSidebar() {
 function setFollow(on) { follow = on; $('follow').checked = on; }
 
 function syncMotion() {
+  $('pauseMotion').checked = $('panelPauseMotion').checked = motionPaused;
   document.documentElement.classList.toggle('motion-paused', motionPaused);
   if (reduceAnimation()) { setFollow(false); map?.stop(); }
 }
