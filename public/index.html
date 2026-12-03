@@ -7,6 +7,7 @@
 <title>NZ Truck Tracker – Live truck locations</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚚</text></svg>" />
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" />
+<link rel="preload" as="script" id="mapLibrary" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -21,6 +22,7 @@
     <h1 id="fleetTitle" tabindex="-1">🚚 NZ Truck Tracker</h1>
     <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
   </header>
+  <label class="toggle"><input type="checkbox" id="pauseMotion" /> Pause map animation</label>
   <ul id="truckList" aria-label="Trucks"></ul>
   <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>
 </aside>
@@ -43,7 +45,6 @@
 </section>
 
 <noscript>This app needs JavaScript.</noscript>
-<script async id="mapLibrary" src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
 <script async type="module" src="app.js"></script>
 </body>
 </html>

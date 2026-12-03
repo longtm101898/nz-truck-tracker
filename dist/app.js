@@ -23,6 +23,8 @@ const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead o
 const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
 const TRUCK_UPDATE_MS = 1000 / 30;
 const FOLLOW_UPDATE_MS = 1000 / 15;
+const MAP_LIBRARY_TIMEOUT_MS = 4000;
+const BASEMAP_TIMEOUT_MS = 15000;
 
 const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
@@ -30,6 +32,8 @@ const vehicles = new Map();     // vehicle id -> state
 let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, follow = true;
 let trucksDirty = true, lastTrucksAt = -Infinity, lastTraveledAt = -Infinity, traveledDist = null, lastFollowAt = -Infinity;
 let map = null, returnFocus = null;
+let motionPaused = false;
+const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
 function truckIcon(color) {
@@ -48,10 +52,13 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 
 async function init() {
   $('closePanel').onclick = () => select(null);
-  setFollow(!reducedMotion.matches);
+  motionPaused = $('pauseMotion').checked;
+  setFollow(!reduceAnimation());
+  $('pauseMotion').onchange = (e) => { motionPaused = e.target.checked; syncMotion(); };
+  syncMotion();
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
-  $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(true); };
+  $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
   $('truckList').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-id]');
     if (button) select(button.dataset.id, button);
@@ -60,9 +67,7 @@ async function init() {
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
-  reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) { setFollow(false); map?.stop(); }
-  });
+  reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
     const res = await fetch(config.routesUrl);
@@ -84,21 +89,31 @@ async function init() {
   } catch (err) { setStatus('offline', `Could not start tracking (${err.message})`); }
 }
 
-function loadMap(retryLibrary = false) {
+function loadMap() {
   const retry = $('retryMap'), status = $('mapStatus');
   retry.hidden = true;
   if (!$('mapFallback').hidden) status.textContent = 'Loading map…';
-  let candidate, library = $('mapLibrary'), settled = false;
+  let candidate, script, timeout, settled = false;
   let vectorTileLoaded = false, vectorTileFailed = false;
+  const showFallback = () => {
+    const mapHadFocus = $('map').contains(document.activeElement);
+    map = null;
+    candidate?.off('webglcontextlost', onContextLost);
+    candidate?.remove();
+    status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
+    $('mapFallback').hidden = false;
+    retry.hidden = false;
+    if (mapHadFocus) retry.focus();
+  };
   const fail = () => {
     if (settled) return;
     settled = true;
     cleanup();
-    candidate?.remove();
-    map = null;
-    status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
-    $('mapFallback').hidden = false;
-    retry.hidden = false;
+    showFallback();
+  };
+  const onContextLost = () => {
+    if (!settled) fail();
+    else if (map === candidate) showFallback();
   };
   const onMapError = (event) => {
     if (event.tile) {
@@ -112,10 +127,13 @@ function loadMap(retryLibrary = false) {
   };
   const start = () => {
     if (settled) return;
+    clearTimeout(timeout);
+    timeout = setTimeout(fail, BASEMAP_TIMEOUT_MS);
     const container = $('map');
     try {
       candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
       candidate.on('error', onMapError);
+      candidate.on('webglcontextlost', onContextLost);
       candidate.on('sourcedata', onSourceData);
       candidate.once('load', () => {
         if (settled) return;
@@ -136,27 +154,25 @@ function loadMap(retryLibrary = false) {
       fail();
     }
   };
-  const timeout = setTimeout(fail, 15000);
   const cleanup = () => {
     clearTimeout(timeout);
     candidate?.off('error', onMapError);
     candidate?.off('sourcedata', onSourceData);
-    library.removeEventListener('load', start);
-    library.removeEventListener('error', fail);
+    script?.removeEventListener('load', start);
+    script?.removeEventListener('error', fail);
+    script?.remove();
   };
   if (window.maplibregl) start();
   else {
-    if (retryLibrary) {
-      const previous = library;
-      library = document.createElement('script');
-      library.id = previous.id;
-      library.integrity = previous.integrity;
-      library.crossOrigin = previous.crossOrigin;
-      library.src = previous.src;
-      previous.replaceWith(library);
-    }
-    library.addEventListener('load', start, { once: true });
-    library.addEventListener('error', fail, { once: true });
+    const preload = $('mapLibrary');
+    script = document.createElement('script');
+    script.integrity = preload.integrity;
+    script.crossOrigin = preload.crossOrigin;
+    script.src = preload.href;
+    script.addEventListener('load', start, { once: true });
+    script.addEventListener('error', fail, { once: true });
+    timeout = setTimeout(fail, MAP_LIBRARY_TIMEOUT_MS);
+    document.head.append(script);
   }
 }
 
@@ -212,6 +228,11 @@ function syncSidebar() {
 }
 
 function setFollow(on) { follow = on; $('follow').checked = on; }
+
+function syncMotion() {
+  document.documentElement.classList.toggle('motion-paused', motionPaused);
+  if (reduceAnimation()) { setFollow(false); map?.stop(); }
+}
 
 function setStatus(state, text) {
   $('conn').className = 'dot ' + (state === 'live' ? 'on' : state === 'offline' ? 'err' : '');
@@ -269,9 +290,9 @@ function onEntity(ent, headerTs, full = false) {
 const now = () => performance.now();
 
 /** Dead-reckoned distance along the route right now (bounded so a lost signal does not run away). */
-function targetDist(s, t) {
+function targetDist(s, t, reduced) {
   const line = routes.get(s.routeId).line;
-  if (reducedMotion.matches || s.status === 'STOPPED_AT') return s.anchorDist;
+  if (reduced || s.status === 'STOPPED_AT') return s.anchorDist;
   const elapsed = Math.min(Math.max(0, t - s.anchorAt), staleMs);
   return Math.min(line.length, s.anchorDist + s.speed * simSpeed * elapsed / 1000);
 }
@@ -279,11 +300,12 @@ const isStale = (s, t) => t - s.anchorAt > staleMs;
 
 function frame(t) {
   const dt = lastFrame == null ? 0 : Math.min(0.25, (t - lastFrame) / 1000); lastFrame = t;
+  const reduced = reduceAnimation();
   for (const s of vehicles.values()) {
     const line = routes.get(s.routeId).line;
-    const target = targetDist(s, t), err = target - s.displayDist;
+    const target = targetDist(s, t, reduced), err = target - s.displayDist;
     const v = isStale(s, t) || s.status === 'STOPPED_AT' ? 0 : s.speed * simSpeed;
-    if (reducedMotion.matches || Math.abs(err) > SNAP_JUMP_M || (err > 0 && err < 0.05)) s.displayDist = target;
+    if (reduced || Math.abs(err) > SNAP_JUMP_M || (err > 0 && err < 0.05)) s.displayDist = target;
     else if (err > 0) s.displayDist += Math.min(err, v * dt + err * Math.min(1, dt / CATCH_UP_S)); // ease forward, never past the target
     // err <= 0: marker is ahead of the estimate -> hold (never move backwards)
     s.displayDist = Math.min(line.length, Math.max(0, s.displayDist));
@@ -295,7 +317,7 @@ function frame(t) {
     }
     const previous = s.bearing ?? s.heading;
     const d = ((s.heading - previous + 540) % 360) - 180;                    // shortest turn
-    s.bearing = reducedMotion.matches || Math.abs(d) < 0.1
+    s.bearing = reduced || Math.abs(d) < 0.1
       ? s.heading : (previous + d * Math.min(1, dt * 6) + 360) % 360;
     if (s.bearing !== previous) trucksDirty = true;
   }
@@ -332,7 +354,7 @@ function frame(t) {
 
 function stats(s) {
   const r = routes.get(s.routeId), L = r.line.length;
-  const arrived = s.status === 'STOPPED_AT' || L - s.displayDist < 50;
+  const arrived = s.status === 'STOPPED_AT';
   const remainM = arrived ? 0 : Math.max(0, L - s.displayDist);
   const pct = arrived ? 100 : Math.min(100, (s.displayDist / L) * 100);
   // ETA in real-world terms: remaining share of the OSRM duration × truck factor
@@ -353,12 +375,12 @@ function renderPanel(s) {
   $('pBar').style.width = st.pct.toFixed(1) + '%';
   $('pPct').textContent = fmtNum(st.pct) + '%';
   $('pFrom').textContent = r.from || ''; $('pTo').textContent = r.to || '';
-  $('pSpeed').textContent = `${fmtNum(kmh(s, t))} km/h`;
+  $('pSpeed').textContent = stale ? '—' : `${fmtNum(kmh(s, t))} km/h`;
   $('pRemain').textContent = `${fmtNum(st.remainKm, 1)} km`;
-  $('pEta').textContent = st.arrived ? 'Arrived' : `${fmtClock(st.eta)} (~${fmtDur(st.remainS)})`;
+  $('pEta').textContent = stale ? 'Unavailable' : st.arrived ? 'Arrived' : `${fmtClock(st.eta)} (~${fmtDur(st.remainS)})`;
   $('pUpdated').textContent = fmtAgo(t - s.anchorAt);
   $('pStatus').className = 'status' + (st.arrived || stale ? ' stopped' : '');
-  $('pStatus').textContent = stale ? '● Signal lost – showing last known position'
+  $('pStatus').textContent = stale ? '● Signal lost – holding estimated position'
     : st.arrived ? '● Arrived, unloading'
     : `● On the way · GPS fix ${fmtNum(s.snapErr)} m from route`;
 }
@@ -401,7 +423,7 @@ function select(id, trigger) {
   const s = vehicles.get(id);
   if (s) {
     if (trigger) returnFocus = trigger;
-    if (id !== wasSelected) setFollow(!reducedMotion.matches);
+    if (id !== wasSelected) setFollow(!reduceAnimation());
     renderPanel(s);
     if (trigger) $('closePanel').focus();
   }
@@ -432,7 +454,7 @@ function renderSelectionMap(s) {
 }
 
 function moveCamera(options) {
-  if (reducedMotion.matches) map.jumpTo(options);
+  if (reduceAnimation()) map.jumpTo(options);
   else map.flyTo(options);
 }
 

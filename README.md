@@ -26,7 +26,7 @@ npm start                 # or: node server.mjs
 | `PORT` / `HOST` | 8080 / 0.0.0.0 | Listening port and address |
 | `SIM_SPEED` | 8 | Time compression (1 = real time) |
 | `PING_MIN_S` / `PING_MAX_S` | 10 / 25 | Random GPS ping interval (seconds) |
-| `GPS_NOISE_M` | 15 | GPS noise standard deviation (metres) |
+| `GPS_NOISE_M` | 15 | GPS noise standard deviation (metres); set to 0 for no GPS noise |
 | `MAX_SSE_CLIENTS` | 500 | Maximum number of concurrent SSE connections |
 | `CORS_ORIGIN` | (empty) | Same-origin only by default; set e.g. `https://<your-domain>` if the client is served from another domain |
 
@@ -39,7 +39,7 @@ npm run build             # creates dist/ (index.html, app.js, sim.js, routes.ge
 cd dist && python3 -m http.server 8090   # try it locally: http://localhost:8090
 ```
 
-`SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). Use `OUT_DIR=/tmp/x npm run build` to build into a different directory. The target must be new, empty, or marked as output from a previous build. Successful builds replace that output, so don't store other files there.
+On **Node.js 24 LTS or newer**, `SIM_SPEED`, `PING_MIN_S`, `PING_MAX_S` and `GPS_NOISE_M` also apply at build time (they are written to `dist/config.js`). The build and SSE server both reject invalid values, including `PING_MAX_S` below `PING_MIN_S`. Use `OUT_DIR=/tmp/x npm run build` to build into a different directory. The target must be new, empty, or marked as output from a previous build. Successful builds replace that output, so don't store other files there.
 
 The build includes a `_headers` file (Netlify/Cloudflare Pages): `nosniff`, `Referrer-Policy`, `Permissions-Policy`, and a 1-hour cache for `routes.geojson`. A strict CSP is deliberately **not** set, because MapLibre needs `blob:` workers and external tiles/fonts. MapLibre is loaded from unpkg with SRI (`integrity`) – if you change its version, recompute the hashes.
 
@@ -50,7 +50,7 @@ Deploy the `dist/` folder (requires your own account):
 
 All paths are relative, so the site also works under a subpath (e.g. `https://<github-user>.github.io/nz-truck-tracker/`).
 
-Run `npm test` for the local build and simulation checks.
+Run `npm test` for the local build, simulation, and SSE checks. CI also rebuilds and verifies that the committed `dist/` matches the current source.
 
 ## Project structure
 
@@ -76,10 +76,10 @@ Routes: Auckland→Hamilton, Auckland→Tauranga, Wellington→Palmerston North,
    `entity[].vehicle = { trip{trip_id, route_id}, vehicle{id, label, license_plate}, position{latitude, longitude, bearing, speed(m/s), odometer}, current_status, timestamp }`.
    Server: `GET /api/stream` (SSE; FULL_DATASET first, then DIFFERENTIAL, 10 s heartbeat), `GET /api/vehicle-positions` (snapshot), `GET /api/routes`.
 2. **The client** snaps each ping onto the polyline (searching only a window around the previous position, sized by speed) → the "anchor" is the distance along the route. The ping's age is computed as `header.timestamp − entity.timestamp` (both from the server clock), so client clock skew has no effect.
-3. Every frame: target = anchor + speed × time since the ping (**dead-reckoning**, capped at ~75 s; after that the truck stops and shows `Signal lost`). The marker eases towards the target, **never moving backwards or overshooting it**; the icon rotates to follow the road.
+3. The marker normally eases toward an estimated position (**dead-reckoning**) capped at the stale-signal threshold (75 s with default settings). A fresh trip or a resynchronisation can reset the position. When a fix goes stale, the display holds the estimate, marks the signal lost, and withholds live speed and ETA.
 4. **Progress / Remaining / ETA** are computed from the distance along the route; ETA = remaining share × OSRM duration × 1.1 (truck factor), shown in `Pacific/Auckland` time (NZST/NZDT). The ETA is the *equivalent real-world* time – with `SIM_SPEED>1` the demo trucks arrive earlier.
 5. On arrival a truck reports `STOPPED_AT` (`Arrived, unloading`), waits 30 seconds (real time) and then starts a new trip (new trip_id).
-6. If the SSE connection drops, the status shows `Connecting…` / `Offline – retrying…` and the client reconnects automatically (backoff up to 30 s); positions are resynchronised when a new FULL_DATASET arrives.
+6. SSE reports `Live` after a full snapshot. If the stream disconnects or goes 35 s without a feed or heartbeat, the client reconnects automatically (backoff up to 30 s) and waits for another full snapshot.
 
 ## Going to production
 
@@ -87,9 +87,9 @@ Replace the simulator with: GPS devices → **Traccar** → map matching (**Valh
 
 ## Notes
 
-- The OpenFreeMap basemap is free but has no SLA. For production, self-host an NZ PMTiles file (Planetiler).
+- The truck list remains available when the map cannot load. A stalled MapLibre download times out after 4 seconds; use **Retry map** to try again. OpenFreeMap is free but has no SLA. For production, self-host an NZ PMTiles file (Planetiler).
 - `router.project-osrm.org` is a demo server (usage-limited) – it is only used once to generate `routes.geojson`.
-- Licensing: © OpenStreetMap contributors (ODbL), OpenFreeMap, OpenMapTiles – the attribution in the bottom-right corner is always visible and never covered by the panel or list (including on phones).
+- Licensing: © OpenStreetMap contributors (ODbL), OpenFreeMap, OpenMapTiles. Expand the compact attribution control at the bottom right of the map to see the credits.
 - `data/routes.geojson` is generated by OSRM from OSM data ⇒ it is an ODbL derivative database (© OpenStreetMap contributors). MapLibre GL JS is licensed under BSD-3-Clause.
 - Mobile UI: trucks have an enlarged tap area (±18 px); when a truck is selected, the map shifts so the truck is not hidden behind the bottom sheet. Keyboard: Enter/Space selects a truck in the list, Esc closes the panel.
-- With reduced motion enabled, trucks update at GPS fixes instead of gliding, the camera does not fly, and camera follow is off until enabled explicitly.
+- **Pause map animation** (or the system reduced-motion preference) replaces smooth movement with updates at GPS fixes, removes camera flights, and turns off automatic camera follow until explicitly enabled.
