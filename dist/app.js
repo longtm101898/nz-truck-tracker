@@ -343,7 +343,7 @@ function frame(t) {
 
 function stats(s) {
   const r = routes.get(s.routeId), L = r.line.length;
-  const arrived = s.status === 'STOPPED_AT' || L - s.displayDist < 50;
+  const arrived = s.status === 'STOPPED_AT';
   const remainM = arrived ? 0 : Math.max(0, L - s.displayDist);
   const pct = arrived ? 100 : Math.min(100, (s.displayDist / L) * 100);
   // ETA in real-world terms: remaining share of the OSRM duration × truck factor
@@ -364,12 +364,12 @@ function renderPanel(s) {
   $('pBar').style.width = st.pct.toFixed(1) + '%';
   $('pPct').textContent = fmtNum(st.pct) + '%';
   $('pFrom').textContent = r.from || ''; $('pTo').textContent = r.to || '';
-  $('pSpeed').textContent = `${fmtNum(kmh(s, t))} km/h`;
+  $('pSpeed').textContent = stale ? '—' : `${fmtNum(kmh(s, t))} km/h`;
   $('pRemain').textContent = `${fmtNum(st.remainKm, 1)} km`;
-  $('pEta').textContent = st.arrived ? 'Arrived' : `${fmtClock(st.eta)} (~${fmtDur(st.remainS)})`;
+  $('pEta').textContent = stale ? 'Unavailable' : st.arrived ? 'Arrived' : `${fmtClock(st.eta)} (~${fmtDur(st.remainS)})`;
   $('pUpdated').textContent = fmtAgo(t - s.anchorAt);
   $('pStatus').className = 'status' + (st.arrived || stale ? ' stopped' : '');
-  $('pStatus').textContent = stale ? '● Signal lost – showing last known position'
+  $('pStatus').textContent = stale ? '● Signal lost – holding estimated position'
     : st.arrived ? '● Arrived, unloading'
     : `● On the way · GPS fix ${fmtNum(s.snapErr)} m from route`;
 }
