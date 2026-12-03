@@ -12,6 +12,7 @@ const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profil
 const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
 const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
 const phone = window.matchMedia('(max-width: 700px)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
 const homePadding = () => isPhone()
@@ -20,11 +21,14 @@ const homePadding = () => isPhone()
 const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
 const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
 const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
+const TRUCK_UPDATE_MS = 1000 / 30;
+const FOLLOW_UPDATE_MS = 1000 / 15;
 
 const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
 const vehicles = new Map();     // vehicle id -> state
-let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, lastTraveledAt = 0, follow = true;
+let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDirty = true, follow = true;
+let trucksDirty = true, lastTrucksAt = -Infinity, lastTraveledAt = -Infinity, traveledDist = null, lastFollowAt = -Infinity;
 let map = null, returnFocus = null;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
@@ -44,6 +48,7 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 
 async function init() {
   $('closePanel').onclick = () => select(null);
+  setFollow(!reducedMotion.matches);
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(true); };
@@ -55,6 +60,9 @@ async function init() {
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) { setFollow(false); map?.stop(); }
+  });
   let routesFC;
   try {
     const res = await fetch(config.routesUrl);
@@ -178,7 +186,7 @@ function setupMap() {
   // user panning/zooming turns off follow mode instead of fighting the camera
   map.on('dragstart', () => setFollow(false));
   syncPingsVisibility();
-  pingsDirty = true;
+  pingsDirty = trucksDirty = true;
   if (selectedId) renderSelectionMap(vehicles.get(selectedId));
 }
 
@@ -215,7 +223,7 @@ function onFeed(feed) {
   }
   const full = feed.header?.incrementality === 'FULL_DATASET';
   for (const ent of feed.entity) onEntity(ent, headerTs, full);
-  pingsDirty = true;
+  pingsDirty = trucksDirty = true;
   renderList();
 }
 
@@ -253,7 +261,7 @@ const now = () => performance.now();
 /** Dead-reckoned distance along the route right now (bounded so a lost signal does not run away). */
 function targetDist(s, t) {
   const line = routes.get(s.routeId).line;
-  if (s.status === 'STOPPED_AT') return s.anchorDist;
+  if (reducedMotion.matches || s.status === 'STOPPED_AT') return s.anchorDist;
   const elapsed = Math.min(Math.max(0, t - s.anchorAt), staleMs);
   return Math.min(line.length, s.anchorDist + s.speed * simSpeed * elapsed / 1000);
 }
@@ -261,23 +269,35 @@ const isStale = (s, t) => t - s.anchorAt > staleMs;
 
 function frame(t) {
   const dt = lastFrame == null ? 0 : Math.min(0.25, (t - lastFrame) / 1000); lastFrame = t;
-  const feats = [];
   for (const s of vehicles.values()) {
     const line = routes.get(s.routeId).line;
     const target = targetDist(s, t), err = target - s.displayDist;
     const v = isStale(s, t) || s.status === 'STOPPED_AT' ? 0 : s.speed * simSpeed;
-    if (Math.abs(err) > SNAP_JUMP_M) s.displayDist = target;                 // far off (e.g. tab was hidden): jump
+    if (reducedMotion.matches || Math.abs(err) > SNAP_JUMP_M || (err > 0 && err < 0.05)) s.displayDist = target;
     else if (err > 0) s.displayDist += Math.min(err, v * dt + err * Math.min(1, dt / CATCH_UP_S)); // ease forward, never past the target
     // err <= 0: marker is ahead of the estimate -> hold (never move backwards)
     s.displayDist = Math.min(line.length, Math.max(0, s.displayDist));
-    const pt = Geo.pointAt(line, s.displayDist);
-    s.pos = pt.p;
-    if (s.bearing == null) s.bearing = pt.bearing;
-    const d = ((pt.bearing - s.bearing + 540) % 360) - 180;                  // shortest turn
-    s.bearing = (s.bearing + d * Math.min(1, dt * 6) + 360) % 360;
-    if (map) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt.p }, properties: { id: s.id, icon: 'truck-' + s.routeId, bearing: s.bearing, plate: s.plate } });
+    if (s.pathDistance !== s.displayDist) {
+      const pt = Geo.pointAt(line, s.displayDist);
+      s.pathDistance = s.displayDist;
+      s.pos = pt.p; s.heading = pt.bearing;
+      trucksDirty = true;
+    }
+    const previous = s.bearing ?? s.heading;
+    const d = ((s.heading - previous + 540) % 360) - 180;                    // shortest turn
+    s.bearing = reducedMotion.matches || Math.abs(d) < 0.1
+      ? s.heading : (previous + d * Math.min(1, dt * 6) + 360) % 360;
+    if (s.bearing !== previous) trucksDirty = true;
   }
-  map?.getSource('trucks').setData(fc(feats));
+  if (map && trucksDirty && t - lastTrucksAt >= TRUCK_UPDATE_MS) {
+    trucksDirty = false;
+    lastTrucksAt = t;
+    const feats = [...vehicles.values()].map(s => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: s.pos },
+      properties: { id: s.id, icon: 'truck-' + s.routeId, bearing: s.bearing, plate: s.plate },
+    }));
+    map.getSource('trucks').setData(fc(feats));
+  }
   if (map && pingsDirty) {
     pingsDirty = false;
     const pf = [];
@@ -286,11 +306,15 @@ function frame(t) {
   }
   const s = selectedId && vehicles.get(selectedId);
   if (s) {
-    if (map && t - lastTraveledAt > 200) {      // slicing a 9k-vertex line every frame is wasteful
+    if (map && traveledDist !== s.displayDist && t - lastTraveledAt >= 200) {
       lastTraveledAt = t;
+      traveledDist = s.displayDist;
       map.getSource('traveled').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Geo.slice(routes.get(s.routeId).line, 0, s.displayDist) } });
     }
-    if (map && follow && !map.isMoving()) map.jumpTo({ center: s.pos });
+    if (map && follow && !map.isMoving() && t - lastFollowAt >= FOLLOW_UPDATE_MS) {
+      lastFollowAt = t;
+      if (map.project(map.getCenter()).dist(map.project(s.pos)) >= 1) map.jumpTo({ center: s.pos });
+    }
     if (t - (s.panelAt || 0) > 500) { s.panelAt = t; renderPanel(s); }
   }
   requestAnimationFrame(frame);
@@ -367,7 +391,7 @@ function select(id, trigger) {
   const s = vehicles.get(id);
   if (s) {
     if (trigger) returnFocus = trigger;
-    setFollow(true);
+    if (id !== wasSelected) setFollow(!reducedMotion.matches);
     renderPanel(s);
     if (trigger) $('closePanel').focus();
   }
@@ -384,17 +408,22 @@ function renderSelectionMap(s) {
   if (!s) {
     map.getSource('traveled').setData(empty()); map.getSource('endpoints').setData(empty());
     map.setPaintProperty('routes', 'line-opacity', 0.75);
-    map.flyTo(homeCamera()); return;
+    moveCamera(homeCamera()); return;
   }
   const r = routes.get(s.routeId), c = r.line.coords;
   map.setPaintProperty('routes', 'line-opacity', ['case', ['==', ['get', 'id'], s.routeId], 0.95, 0.15]);
   map.getSource('endpoints').setData(fc([
     { type: 'Feature', properties: { c: '#16a34a' }, geometry: { type: 'Point', coordinates: c[0] } },
     { type: 'Feature', properties: { c: '#dc2626' }, geometry: { type: 'Point', coordinates: c[c.length - 1] } }]));
-  lastTraveledAt = 0;
+  traveledDist = null; lastTraveledAt = -Infinity; lastFollowAt = -Infinity;
   // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
   const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
-  map.flyTo({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+  moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+}
+
+function moveCamera(options) {
+  if (reducedMotion.matches) map.jumpTo(options);
+  else map.flyTo(options);
 }
 
 init();
