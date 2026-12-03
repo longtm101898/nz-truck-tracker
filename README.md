@@ -79,7 +79,7 @@ Routes: Auckland→Hamilton, Auckland→Tauranga, Wellington→Palmerston North,
 3. Every frame: target = anchor + speed × time since the ping (**dead-reckoning**, capped at ~75 s; after that the truck stops and shows `Signal lost`). The marker eases towards the target, **never moving backwards or overshooting it**; the icon rotates to follow the road.
 4. **Progress / Remaining / ETA** are computed from the distance along the route; ETA = remaining share × OSRM duration × 1.1 (truck factor), shown in `Pacific/Auckland` time (NZST/NZDT). The ETA is the *equivalent real-world* time – with `SIM_SPEED>1` the demo trucks arrive earlier.
 5. On arrival a truck reports `STOPPED_AT` (`Arrived, unloading`), waits 30 seconds (real time) and then starts a new trip (new trip_id).
-6. If the SSE connection drops, the status shows `Connecting…` / `Offline – retrying…` and the client reconnects automatically (backoff up to 30 s); positions are resynchronised when a new FULL_DATASET arrives.
+6. SSE reports `Live` after a full snapshot. If the stream disconnects or goes 35 s without a feed or heartbeat, the client reconnects automatically (backoff up to 30 s) and waits for another full snapshot.
 
 ## Going to production
 

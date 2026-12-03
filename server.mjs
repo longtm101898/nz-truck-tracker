@@ -30,7 +30,7 @@ const sim = new FleetSimulator(JSON.parse(routesJson), { simSpeed: SIM_SPEED, pi
 const clients = new SseClients();
 const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 sim.start(feed => clients.broadcast(sse('vehicle_positions', feed)));
-setInterval(() => clients.broadcast(': keep-alive\n\n'), 10000).unref();
+setInterval(() => clients.broadcast(sse('heartbeat', {})), 10000).unref();
 
 // ---- HTTP ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.geojson': 'application/geo+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };

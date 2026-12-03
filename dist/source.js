@@ -4,24 +4,59 @@
 
 /** Server mode: Server-Sent Events with manual reconnect + exponential backoff. */
 export function sseSource(url, { onConfig, onFeed, onStatus }) {
-  let es = null, retryMs = 1000, timer = null, closed = false;
-  const parse = (fn) => (e) => { try { fn(JSON.parse(e.data)); } catch (err) { console.error('Bad SSE message', err); } };
+  const idleMs = 35000;
+  let es = null, retryMs = 1000, retryTimer, idleTimer, closed = false;
   const open = () => {
+    const stream = es = new EventSource(url);
+    let hasSnapshot = false;
+    const isCurrent = () => !closed && es === stream;
+    const reconnect = () => {
+      if (!isCurrent()) return;
+      clearTimeout(idleTimer);
+      es = null;
+      stream.close();
+      onStatus('offline');
+      retryTimer = setTimeout(open, retryMs);
+      retryMs = Math.min(retryMs * 2, 30000);
+    };
+    const resetIdleTimer = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(reconnect, idleMs);
+    };
+    const parse = (fn) => (e) => {
+      if (!isCurrent()) return;
+      try { fn(JSON.parse(e.data)); } catch (err) { console.error('Bad SSE message', err); }
+    };
     onStatus('connecting');
-    es = new EventSource(url);
-    es.onopen = () => { retryMs = 1000; onStatus('live'); };
-    es.addEventListener('config', parse(onConfig));
-    es.addEventListener('vehicle_positions', parse(onFeed));
-    es.onerror = () => {
-      // The browser retries by itself while readyState is CONNECTING; if it gave up (CLOSED), we retry.
-      if (es.readyState === EventSource.CLOSED && !closed) {
-        onStatus('offline');
-        clearTimeout(timer); timer = setTimeout(open, retryMs); retryMs = Math.min(retryMs * 2, 30000);
-      } else onStatus('connecting');
+    resetIdleTimer();
+    stream.addEventListener('config', parse(onConfig));
+    stream.addEventListener('heartbeat', () => { if (isCurrent() && hasSnapshot) resetIdleTimer(); });
+    stream.addEventListener('vehicle_positions', parse(feed => {
+      if (!Array.isArray(feed?.entity) || (!hasSnapshot && feed.header?.incrementality !== 'FULL_DATASET')) return;
+      onFeed(feed);
+      resetIdleTimer();
+      if (!hasSnapshot) {
+        hasSnapshot = true;
+        retryMs = 1000;
+        onStatus('live');
+      }
+    }));
+    stream.onerror = () => {
+      if (!isCurrent()) return;
+      if (stream.readyState === EventSource.CLOSED) reconnect();
+      else {
+        hasSnapshot = false;
+        onStatus('connecting');
+      }
     };
   };
   open();
-  return { close() { closed = true; clearTimeout(timer); es?.close(); } };
+  return { close() {
+    closed = true;
+    clearTimeout(idleTimer);
+    clearTimeout(retryTimer);
+    es?.close();
+  } };
 }
 
 /** Static mode: the same simulator as the server, running in the page. Messages go through
