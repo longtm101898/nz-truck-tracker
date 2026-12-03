@@ -95,15 +95,25 @@ function loadMap() {
   if (!$('mapFallback').hidden) status.textContent = 'Loading map…';
   let candidate, script, timeout, settled = false;
   let vectorTileLoaded = false, vectorTileFailed = false;
+  const showFallback = () => {
+    const mapHadFocus = $('map').contains(document.activeElement);
+    map = null;
+    candidate?.off('webglcontextlost', onContextLost);
+    candidate?.remove();
+    status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
+    $('mapFallback').hidden = false;
+    retry.hidden = false;
+    if (mapHadFocus) retry.focus();
+  };
   const fail = () => {
     if (settled) return;
     settled = true;
     cleanup();
-    candidate?.remove();
-    map = null;
-    status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
-    $('mapFallback').hidden = false;
-    retry.hidden = false;
+    showFallback();
+  };
+  const onContextLost = () => {
+    if (!settled) fail();
+    else if (map === candidate) showFallback();
   };
   const onMapError = (event) => {
     if (event.tile) {
@@ -123,6 +133,7 @@ function loadMap() {
     try {
       candidate = new maplibregl.Map({ container, style: STYLE, bounds: NZ_BOUNDS, fitBoundsOptions: { padding: homePadding() }, attributionControl: { compact: true } });
       candidate.on('error', onMapError);
+      candidate.on('webglcontextlost', onContextLost);
       candidate.on('sourcedata', onSourceData);
       candidate.once('load', () => {
         if (settled) return;
