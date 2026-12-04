@@ -4,6 +4,14 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #mapFallback { position: absolute; top: 12px; left: 324px; right: 12px; width: fit-content; padding: 12px; border-radius: 12px; background: #f5f8ff; }
 #mapStatus { margin: 0 0 6px; }
 #retryMap { min-height: 24px; }
+#roadEventsPanel { position: absolute; top: 12px; left: 324px; max-width: 252px; padding: 6px 10px;
+  border-radius: 8px; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.15); font-size: 12px; }
+#mapFallback:not([hidden]) + #roadEventsPanel { top: 108px; }
+#roadEventsPanel .toggle { margin-top: 0; }
+#roadEventsPanel p { margin: 4px 0; color: #475569; }
+#roadEventsLegend span { color: #b45309; font-weight: 800; }
+#retryRoadEvents { min-height: 24px; }
+.road-event-popup p { margin: 4px 0; }
 #sidebar { position: absolute; top: 12px; left: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto;
   background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 12px; }
 #sidebar h1 { font-size: 17px; margin: 0 0 4px; }
@@ -57,6 +65,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 /* phones: list becomes a bottom strip, panel a bottom sheet */
 @media (max-width: 700px) {
   #mapFallback { left: 12px; }
+  #roadEventsPanel { left: 8px; max-width: calc(100% - 62px); }
+  #mapFallback:not([hidden]) + #roadEventsPanel { top: 116px; }
   /* Keep the map attribution visible even when it wraps to two lines. */
   #sidebar { top: auto; bottom: 48px; left: 8px; right: 8px; width: auto; max-height: 50%; padding: 10px; }
   #sidebar h1 { font-size: 15px; }

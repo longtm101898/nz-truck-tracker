@@ -3,6 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
+import { affectedRoadRoutes, fetchRoadEvents } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';   // OpenFreeMap: free, no API key
@@ -26,6 +27,8 @@ const TRUCK_UPDATE_MS = 1000 / 30;
 const FOLLOW_UPDATE_MS = 1000 / 15;
 const MAP_LIBRARY_TIMEOUT_MS = 4000;
 const BASEMAP_TIMEOUT_MS = 15000;
+const ROAD_REFRESH_MS = 120000;
+const ROAD_TIMEOUT_MS = 8000;
 
 const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
@@ -34,6 +37,7 @@ let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDir
 let trucksDirty = true, lastTrucksAt = -Infinity, lastTraveledAt = -Infinity, traveledDist = null, lastFollowAt = -Infinity;
 let map = null, returnFocus = null;
 let motionPaused = false;
+let roadFeatures = [], affectedRoutes = new Set(), roadRequest = null, roadTimer, roadPopup;
 const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
@@ -63,6 +67,8 @@ async function init() {
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
+  $('showRoadEvents').onchange = syncRoadEvents;
+  $('retryRoadEvents').onclick = () => { $('showRoadEvents').focus(); refreshRoadEvents(); };
   for (const [filter, { button }] of fleetFilters) {
     button.onclick = () => {
       const hash = `#fleet=${filter}`;
@@ -90,6 +96,7 @@ async function init() {
       routes.set(f.properties.id, { feature: f, line: Geo.prepare(f.geometry.coordinates), color: COLORS[i % COLORS.length], name: f.properties.name, from, to });
     });
   } catch (err) { setStatus('offline', `Could not load routes (${err.message})`); loadMap(); return; }
+  if (roadFeatures.length) applyRoadEvents(roadFeatures);
   loadMap();
   requestAnimationFrame(frame);
   setInterval(renderList, 2000);
@@ -196,6 +203,8 @@ function setupMap() {
   const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 5, a, 12, b];
   map.addLayer({ id: 'routes-casing', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': w(4.5, 9) } });
   map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.75, 'line-width': w(2.5, 5) } });
+  map.addSource('affectedRoutes', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'affectedRoutes', type: 'line', source: 'affectedRoutes', paint: { 'line-color': '#b45309', 'line-width': w(3, 5), 'line-dasharray': [2, 2] } });
   // travelled part of the selected trip, drawn in grey
   map.addSource('traveled', { type: 'geojson', data: empty() });
   map.addLayer({ id: 'traveled', type: 'line', source: 'traveled', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#6b7280', 'line-width': w(3, 7) } });
@@ -209,12 +218,22 @@ function setupMap() {
     'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 1.3],
     'text-field': ['get', 'plate'], 'text-size': 11, 'text-offset': [0, 2.2], 'text-allow-overlap': true, 'text-font': ['Noto Sans Bold'] },
     paint: { 'text-color': '#111', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+  map.addSource('roadEvents', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'roadEventLines', type: 'line', source: 'roadEvents',
+    filter: ['==', ['geometry-type'], 'LineString'],
+    paint: { 'line-color': '#b91c1c', 'line-width': 4 } });
+  map.addLayer({ id: 'roadEventPoints', type: 'circle', source: 'roadEvents', filter: ['==', ['geometry-type'], 'Point'],
+    paint: { 'circle-color': '#b91c1c', 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 
   // generous hit box so a truck can be tapped with a finger; nearest truck to the tap wins
   map.on('click', (e) => {
     const { x, y } = e.point;
     const hits = map.queryRenderedFeatures([[x - TAP_PX, y - TAP_PX], [x + TAP_PX, y + TAP_PX]], { layers: ['trucks'] });
-    if (!hits.length) return;
+    if (!hits.length) {
+      const [event] = map.queryRenderedFeatures(e.point, { layers: ['roadEventPoints', 'roadEventLines'] });
+      if (event) showRoadPopup(event.properties ?? {}, e.lngLat);
+      return;
+    }
     const d = (f) => { const q = map.project(f.geometry.coordinates); return (q.x - x) ** 2 + (q.y - y) ** 2; };
     hits.sort((a, b) => d(a) - d(b));
     select(hits[0].properties.id, map.getCanvas());
@@ -224,12 +243,78 @@ function setupMap() {
   // user panning/zooming turns off follow mode instead of fighting the camera
   map.on('dragstart', () => setFollow(false));
   syncPingsVisibility();
+  paintRoadEvents();
   pingsDirty = trucksDirty = true;
   if (selectedId) renderSelectionMap(vehicles.get(selectedId));
 }
 
 function syncPingsVisibility() {
   map?.setLayoutProperty('pings', 'visibility', $('showPings').checked ? 'visible' : 'none');
+}
+
+function syncRoadEvents() {
+  clearTimeout(roadTimer);
+  roadRequest?.abort();
+  roadRequest = null;
+  const enabled = $('showRoadEvents').checked;
+  $('roadEventsDetails').hidden = !enabled;
+  if (enabled) refreshRoadEvents();
+  else applyRoadEvents([]);
+}
+
+async function refreshRoadEvents() {
+  if (roadRequest || !$('showRoadEvents').checked) return;
+  clearTimeout(roadTimer);
+  const request = roadRequest = new AbortController();
+  const timer = setTimeout(() => request.abort(), ROAD_TIMEOUT_MS);
+  $('retryRoadEvents').hidden = true;
+  if (!roadFeatures.length) $('roadEventsStatus').textContent = 'Loading NZTA road events…';
+  try {
+    const events = await fetchRoadEvents(request.signal);
+    if (roadRequest === request) applyRoadEvents(events);
+  } catch {
+    if (roadRequest === request) {
+      request.abort();
+      applyRoadEvents([]);
+      $('roadEventsStatus').textContent = 'Road events unavailable. Truck tracking is unaffected.';
+      $('retryRoadEvents').hidden = false;
+    }
+  } finally {
+    clearTimeout(timer);
+    if (roadRequest === request) {
+      roadRequest = null;
+      roadTimer = setTimeout(refreshRoadEvents, ROAD_REFRESH_MS);
+    }
+  }
+}
+
+function applyRoadEvents(events) {
+  roadFeatures = events;
+  affectedRoutes = events.length ? affectedRoadRoutes(events, [...routes].map(([id, r]) => [id, r.line.coords])) : new Set();
+  roadPopup?.remove();
+  $('roadEventsStatus').textContent = events.length
+    ? `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${affectedRoutes.size} ${affectedRoutes.size === 1 ? 'route' : 'routes'} possibly affected`
+    : 'No active NZTA road events reported.';
+  $('roadEventsLegend').hidden = !affectedRoutes.size;
+  paintRoadEvents();
+  renderList();
+}
+
+function paintRoadEvents() {
+  if (!map) return;
+  map.getSource('roadEvents').setData(fc(roadFeatures));
+  map.getSource('affectedRoutes').setData(fc([...affectedRoutes].map(id => routes.get(id).feature)));
+}
+
+function showRoadPopup(properties, at) {
+  const body = document.createElement('div');
+  body.className = 'road-event-popup';
+  const title = document.createElement('strong'), impact = document.createElement('p');
+  title.textContent = properties.locationArea || 'NZTA road event';
+  impact.textContent = [properties.eventType, properties.impact].filter(Boolean).join(' · ');
+  body.append(title, impact);
+  roadPopup?.remove();
+  roadPopup = new maplibregl.Popup({ maxWidth: '220px' }).setLngLat(at).setDOMContent(body).addTo(map);
 }
 
 function syncSidebar() {
@@ -482,10 +567,11 @@ function renderList(reorder = false) {
     it.sw.style.background = r.color; it.bar.style.background = r.color;
     it.plt.textContent = s.plate; it.sp.textContent = speedText;
     it.rt.textContent = `${r.name} · ${fmtNum(st.pct)}%`; it.bar.style.width = st.pct.toFixed(1) + '%';
-    it.group.textContent = label; it.group.dataset.category = category;
+    const roadImpact = affectedRoutes.has(s.routeId) ? ' · Possibly affected (estimate)' : '';
+    it.group.textContent = label + roadImpact; it.group.dataset.category = category;
     it.button.classList.toggle('active', s.id === selectedId);
     it.button.setAttribute('aria-pressed', String(s.id === selectedId));
-    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${label}${speedText ? `, ${speedText}` : ''}`);
+    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${label}${roadImpact}${speedText ? `, ${speedText}` : ''}`);
     if (reorder) {
       if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
     } else if (!it.li.isConnected) ul.append(it.li);
