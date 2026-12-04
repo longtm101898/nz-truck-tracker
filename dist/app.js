@@ -1,6 +1,7 @@
 // Client: receives GTFS-RT-like VehiclePosition feeds, snaps each GPS ping onto the route,
 // and animates markers smoothly with dead-reckoning + requestAnimationFrame.
 import config from './config.js';
+import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
 import { sseSource, localSource } from './source.js';
 
@@ -16,7 +17,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
 const homePadding = () => isPhone()
-  ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.38) + 30 }
+  ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.5) + 48 }
   : { top: 30, right: 60, bottom: 30, left: 330 };
 const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
 const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
@@ -62,6 +63,14 @@ async function init() {
   $('follow').onchange = (e) => setFollow(e.target.checked);
   $('showPings').onchange = syncPingsVisibility;
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
+  for (const [filter, { button }] of fleetFilters) {
+    button.onclick = () => {
+      const hash = `#fleet=${filter}`;
+      if (location.hash !== hash) location.hash = hash;
+    };
+  }
+  window.addEventListener('hashchange', syncFleetFilter);
+  syncFleetFilter();
   $('truckList').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-id]');
     if (button) select(button.dataset.id, button);
@@ -241,6 +250,8 @@ function syncMotion() {
 function setStatus(state, text) {
   $('conn').className = 'dot ' + (state === 'live' ? 'on' : state === 'offline' ? 'err' : '');
   $('connText').textContent = text || { live: 'Live', connecting: 'Connecting…', offline: 'Offline – retrying…' }[state];
+  fleetConnection = state;
+  renderFleetEmpty();
 }
 
 function onConfig(c) {
@@ -251,15 +262,18 @@ function onConfig(c) {
 
 function onFeed(feed) {
   const headerTs = Number(feed.header?.timestamp) || Math.floor(Date.now() / 1000);
-  if (feed.header?.incrementality === 'FULL_DATASET') {
+  const full = feed.header?.incrementality === 'FULL_DATASET';
+  const firstSnapshot = full && !hasFleetSnapshot;
+  if (full) {
+    hasFleetSnapshot = true;
     // drop vehicles that are no longer reported
     const ids = new Set(feed.entity.map((e) => e.id));
-    for (const id of vehicles.keys()) if (!ids.has(id)) { vehicles.delete(id); if (id === selectedId) select(null); }
+    for (const id of vehicles.keys()) if (!ids.has(id)) vehicles.delete(id);
   }
-  const full = feed.header?.incrementality === 'FULL_DATASET';
   for (const ent of feed.entity) onEntity(ent, headerTs, full);
   pingsDirty = trucksDirty = true;
-  renderList();
+  if (selectedId && !vehicles.has(selectedId)) select(null);
+  else renderList(firstSnapshot);
 }
 
 // Each ping: snap to the route -> new dead-reckoning anchor. The marker never jumps; it eases towards it.
@@ -390,12 +404,67 @@ function renderPanel(s) {
 }
 
 const listItems = new Map();     // vehicle id -> reusable list entry
-function renderList() {
+const fleetFilters = new Map([...$('fleetFilters').querySelectorAll('button')].map(button => [
+  button.dataset.filter, { button, count: button.lastElementChild, label: button.firstChild.textContent.trim() },
+]));
+let activeFilter, fleetConnection = 'connecting', hasFleetSnapshot = false, previousAttention = null;
+
+function syncFleetFilter() {
+  const filter = fleetFilter(location.hash);
+  if (filter === activeFilter) return;
+  activeFilter = filter;
+  for (const [key, { button }] of fleetFilters) button.setAttribute('aria-pressed', String(key === filter));
+  renderList(true);
+}
+
+function renderFleetEmpty() {
+  const empty = $('fleetEmpty');
+  empty.hidden = $('truckList').childElementCount > 0;
+  const message = !hasFleetSnapshot
+    ? fleetConnection === 'offline' ? 'Vehicle data unavailable.' : 'Waiting for the first vehicle update…'
+    : activeFilter === ALL ? 'No trucks reported.' : 'No trucks match this filter.';
+  if (empty.textContent !== message) empty.textContent = message;
+}
+
+function announceAttention(entries) {
+  if (!hasFleetSnapshot) return;
+  const attention = entries.filter(({ category }) => category === NEEDS_ATTENTION);
+  const current = new Set(attention.map(({ s }) => s.id));
+  if (previousAttention) {
+    const incoming = attention.filter(({ s }) => !previousAttention.has(s.id));
+    const announcement = $('fleetAnnouncement');
+    if (incoming.length) {
+      announcement.textContent = `New trucks needing attention: ${incoming.map(({ s }) => s.plate).join(', ')}.`;
+    } else if ([...previousAttention].some(id => !current.has(id))) {
+      announcement.textContent = '';
+    }
+  }
+  previousAttention = current;
+}
+
+function renderList(reorder = false) {
   const ul = $('truckList'), t = now();
+  const focused = ul.contains(document.activeElement) ? document.activeElement : null;
   for (const [id, it] of listItems) if (!vehicles.has(id)) { it.li.remove(); listItems.delete(id); }
-  const sorted = [...vehicles.values()].sort((a, b) => a.plate.localeCompare(b.plate));
-  sorted.forEach((s, idx) => {
-    const r = routes.get(s.routeId), st = stats(s);
+  const entries = [...vehicles.values()].map(s => {
+    const st = stats(s), stale = isStale(s, t);
+    return { s, st, stale, category: fleetCategory({ ...st, stale }) };
+  });
+  const counts = new Map([[ALL, entries.length]]);
+  for (const { category } of entries) counts.set(category, (counts.get(category) ?? 0) + 1);
+  for (const [filter, { count }] of fleetFilters) {
+    const text = String(counts.get(filter) ?? 0);
+    if (count.textContent !== text) count.textContent = text;
+  }
+  announceAttention(entries);
+  const visible = entries.filter(({ category, s }) => {
+    if (activeFilter === ALL || activeFilter === category) return true;
+    listItems.get(s.id)?.li.remove();
+    return false;
+  });
+  if (reorder) visible.sort((a, b) => compareFleetEntries(activeFilter, a, b));
+  visible.forEach(({ s, st, stale, category }, idx) => {
+    const r = routes.get(s.routeId);
     let it = listItems.get(s.id);
     if (!it) {
       const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
@@ -403,19 +472,28 @@ function renderList() {
       button.type = 'button'; button.dataset.id = s.id;
       const pl = el('span', 'pl'), sw = el('i', 'sw'), plt = el('span', '');
       pl.append(sw, plt);
-      const sp = el('span', 'sp'), rt = el('span', 'rt'), mini = el('span', 'mini'), bar = el('i', '');
-      mini.setAttribute('aria-hidden', 'true'); mini.append(bar); button.append(pl, sp, rt, mini); li.append(button);
-      it = { li, button, sw, plt, sp, rt, bar }; listItems.set(s.id, it);
+      const sp = el('span', 'sp'), rt = el('span', 'rt'), group = el('span', 'group');
+      const mini = el('span', 'mini'), bar = el('i', '');
+      mini.setAttribute('aria-hidden', 'true'); mini.append(bar); button.append(pl, sp, rt, group, mini); li.append(button);
+      it = { li, button, sw, plt, sp, rt, group, bar }; listItems.set(s.id, it);
     }
-    const speedText = isStale(s, t) ? 'No signal' : st.arrived ? 'Arrived' : `${fmtNum(kmh(s, t))} km/h`;
+    const speedText = stale ? 'No signal' : st.arrived ? '' : `${fmtNum(kmh(s, t))} km/h`;
+    const label = fleetFilters.get(category).label;
     it.sw.style.background = r.color; it.bar.style.background = r.color;
     it.plt.textContent = s.plate; it.sp.textContent = speedText;
     it.rt.textContent = `${r.name} · ${fmtNum(st.pct)}%`; it.bar.style.width = st.pct.toFixed(1) + '%';
+    it.group.textContent = label; it.group.dataset.category = category;
     it.button.classList.toggle('active', s.id === selectedId);
     it.button.setAttribute('aria-pressed', String(s.id === selectedId));
-    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${speedText}`);
-    if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
+    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${label}${speedText ? `, ${speedText}` : ''}`);
+    if (reorder) {
+      if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
+    } else if (!it.li.isConnected) ul.append(it.li);
   });
+  renderFleetEmpty();
+  if (focused && document.activeElement !== focused) {
+    (focused.isConnected ? focused : fleetFilters.get(activeFilter).button).focus();
+  }
 }
 
 function select(id, trigger) {
@@ -434,7 +512,7 @@ function select(id, trigger) {
   renderSelectionMap(s);
   renderList();
   if (!id && wasSelected) {
-    (returnFocus?.isConnected ? returnFocus : $('fleetTitle')).focus();
+    (returnFocus?.isConnected ? returnFocus : fleetFilters.get(activeFilter).button).focus();
     returnFocus = null;
   }
 }
