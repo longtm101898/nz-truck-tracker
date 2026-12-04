@@ -70,6 +70,12 @@ STACK-NZ.md                Proposed stack for NZ + production pipeline + what to
 
 Routes: Auckland→Hamilton, Auckland→Tauranga, Wellington→Palmerston North, Christchurch→Dunedin, Napier→Taupō, Hamilton→New Plymouth, Christchurch→Nelson.
 
+## NZTA road events
+
+Enable **Show NZTA road events** to see active state highway incidents and works as red points and lines. Both modes fetch GeoJSON directly from the public [NZTA Highway Information service](https://www.arcgis.com/home/item.html?id=ff0c25d3abcc49668703f0e8c2cfdf83) (Road Events and Road Area Events), which supports browser CORS without a key or proxy. Data: Waka Kotahi NZ Transport Agency, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Dashed routes and truck-list labels mark routes **possibly affected (estimate)** when event geometry is within roughly 120 metres of the saved route. This compares the full route, including travelled sections; it can match nearby roads or miss events, and does not change ETAs or indicate whether a route is safe to drive. Events refresh every two minutes while enabled. If either feed fails, the app clears the event and impact overlays and offers **Retry road events**; truck tracking continues.
+
 ## How it works
 
 1. **The simulator** sends a noisy GPS ping for each truck every 10–25 seconds, as a GTFS-RT `FeedMessage` (JSON):
