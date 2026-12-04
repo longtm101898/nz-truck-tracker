@@ -3,7 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
-import { affectedRoadRoutes, fetchRoadEvents } from './road-events.js';
+import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 import { recordTripFix, tripReplayFeatures } from './trip-replay.js';
 import { matchesTruckSearch, truckSearchTerms } from './truck-search.js';
@@ -16,6 +16,7 @@ const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profil
 const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
 const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
 const phone = window.matchMedia('(max-width: 700px)');
+const shortPhone = window.matchMedia('(max-width: 700px) and (max-height: 420px)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
@@ -42,6 +43,7 @@ let map = null, returnFocus = null;
 let motionPaused = false;
 let roadFeatures = [], affectedRoutes = new Set(), roadRequest = null, roadTimer, roadPopup;
 let replay = null;
+let selectionFitFrame = 0;
 const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
@@ -114,6 +116,9 @@ async function init() {
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
+  const selectionLayout = new ResizeObserver(scheduleSelectionFit);
+  selectionLayout.observe($('panel'));
+  selectionLayout.observe($('roadEventsPanel'));
   reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
@@ -146,6 +151,7 @@ function loadMap() {
   const showFallback = () => {
     const mapHadFocus = $('map').contains(document.activeElement);
     map = null;
+    roadPopup?.popup.remove();
     candidate?.off('webglcontextlost', onContextLost);
     candidate?.remove();
     syncRoadEventListButtons();
@@ -281,6 +287,7 @@ function setupMap() {
   map.on('mouseleave', 'trucks', () => { map.getCanvas().style.cursor = ''; });
   // user panning/zooming turns off follow mode instead of fighting the camera
   map.on('dragstart', () => setFollow(false));
+  map.on('resize', scheduleSelectionFit);
   syncPingsVisibility();
   paintRoadEvents();
   syncRoadEventListButtons();
@@ -330,14 +337,25 @@ async function refreshRoadEvents() {
 }
 
 function applyRoadEvents(events) {
+  const previousEvents = roadFeatures;
   roadFeatures = events;
   affectedRoutes = events.length ? affectedRoadRoutes(events, [...routes].map(([id, r]) => [id, r.line.coords])) : new Set();
-  roadPopup?.remove();
   $('roadEventsStatus').textContent = events.length
     ? `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${affectedRoutes.size} ${affectedRoutes.size === 1 ? 'route' : 'routes'} possibly affected`
     : 'No active NZTA road events reported.';
   $('roadEventsLegend').hidden = !affectedRoutes.size;
   renderRoadEventList(events);
+  if (roadPopup) {
+    const current = roadPopup.key && events.find(event => roadEventKey(event.properties) === roadPopup.key);
+    if (current) {
+      const previous = previousEvents.find(event => roadEventKey(event.properties) === roadPopup.key);
+      if (JSON.stringify(current.geometry) !== JSON.stringify(previous?.geometry)) {
+        roadPopup.popup.setLngLat(roadEventAnchor(current.geometry));
+      }
+      updateRoadPopup(roadPopup, current.properties);
+    }
+    else roadPopup.popup.remove();
+  }
   paintRoadEvents();
   renderList();
 }
@@ -352,15 +370,17 @@ function renderRoadEventList(events) {
   const browse = $('roadEventsBrowse'), list = $('roadEventsList');
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.event : null;
   list.replaceChildren(...events.map(({ geometry, properties = {} }) => {
-    const { OBJECTID, locationArea, eventType, impact } = properties ?? {};
-    const { type, coordinates } = geometry;
-    const at = type === 'Point' ? coordinates : type === 'LineString' ? coordinates[0] : coordinates[0][0];
+    const { locationArea, eventType, impact } = properties ?? {};
+    const at = roadEventAnchor(geometry);
     const row = document.createElement('li'), button = document.createElement('button');
     button.type = 'button';
-    button.dataset.event = `${type}:${OBJECTID ?? at.join(',')}`;
+    button.dataset.event = roadEventKey(properties) ?? `${geometry.type}:${at.join(',')}`;
     button.textContent = [locationArea || 'NZTA road event', eventType, impact].filter(Boolean).join(' · ');
     button.onclick = () => locateRoadEvent(properties ?? {}, at);
-    row.append(button);
+    const label = document.createElement('span');
+    label.className = 'road-event-label';
+    label.textContent = button.textContent;
+    row.append(button, label);
     return row;
   }));
   browse.hidden = !events.length;
@@ -372,7 +392,9 @@ function renderRoadEventList(events) {
 }
 
 function syncRoadEventListButtons() {
-  for (const button of $('roadEventsList').querySelectorAll('button')) button.disabled = !map;
+  const list = $('roadEventsList');
+  if (!map && list.contains(document.activeElement)) $('roadEventsBrowse').querySelector('summary').focus();
+  list.toggleAttribute('data-map-unavailable', !map);
 }
 
 function locateRoadEvent(properties, at) {
@@ -383,19 +405,32 @@ function locateRoadEvent(properties, at) {
   const y = isPhone() ? ($('roadEventsPanel').getBoundingClientRect().bottom + $('sidebar').getBoundingClientRect().top) / 2 : innerHeight / 2;
   map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 9), offset: [0, y - innerHeight / 2],
     padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: reduceAnimation() ? 0 : 500 });
-  showRoadPopup(properties, at);
-  roadPopup.on('close', () => { if (document.activeElement === document.body && !browse.hidden) summary.focus(); });
+  showRoadPopup(properties, at, summary);
 }
 
-function showRoadPopup(properties, at) {
+function showRoadPopup(properties, at, returnTarget) {
   const body = document.createElement('div');
   body.className = 'road-event-popup';
   const title = document.createElement('strong'), impact = document.createElement('p');
-  title.textContent = properties.locationArea || 'NZTA road event';
-  impact.textContent = [properties.eventType, properties.impact].filter(Boolean).join(' · ');
   body.append(title, impact);
-  roadPopup?.remove();
-  roadPopup = new maplibregl.Popup({ className: 'road-event-map-popup', maxWidth: '220px' }).setLngLat(at).setDOMContent(body).addTo(map);
+  roadPopup?.popup.remove();
+  const popup = new maplibregl.Popup({ className: 'road-event-map-popup', maxWidth: '220px' }).setLngLat(at).setDOMContent(body);
+  roadPopup = { popup, key: roadEventKey(properties), title, impact };
+  updateRoadPopup(roadPopup, properties);
+  popup.on('close', () => {
+    roadPopup = null;
+    if (returnTarget && document.activeElement === document.body) {
+      (returnTarget.closest('[hidden]') ? $('showRoadEvents') : returnTarget).focus();
+    }
+  });
+  popup.addTo(map);
+}
+
+function updateRoadPopup({ title, impact }, properties) {
+  const name = properties.locationArea || 'NZTA road event';
+  const details = [properties.eventType, properties.impact].filter(Boolean).join(' · ');
+  if (title.textContent !== name) title.textContent = name;
+  if (impact.textContent !== details) impact.textContent = details;
 }
 
 function syncSidebar() {
@@ -600,6 +635,37 @@ function toggleReplay() {
   fitReplay();
 }
 
+function scheduleSelectionFit() {
+  if (!selectedId || selectionFitFrame) return;
+  selectionFitFrame = requestAnimationFrame(() => {
+    selectionFitFrame = 0;
+    if (replay) fitReplay();
+    else if (map && selectedId) {
+      const padding = liveSelectionPadding(), previous = map.getPadding();
+      if (Object.keys(padding).some(side => padding[side] !== previous[side])) {
+        if (map.isMoving()) {
+          map.off('moveend', scheduleSelectionFit);
+          map.once('moveend', scheduleSelectionFit);
+        } else map.setPadding(padding);
+      }
+    }
+  });
+}
+
+function sidePanelPadding() {
+  return {
+    top: Math.max(24, $('roadEventsPanel').getBoundingClientRect().bottom + 12),
+    bottom: 32,
+    left: 24,
+    right: window.innerWidth - $('panel').getBoundingClientRect().left + 12,
+  };
+}
+
+function liveSelectionPadding() {
+  return shortPhone.matches ? sidePanelPadding()
+    : { top: 0, left: 0, right: 0, bottom: isPhone() ? Math.round(window.innerHeight * 0.45) : 0 };
+}
+
 function fitReplay() {
   if (!map || !replay) return;
   if (replay.cameraMap !== map) {
@@ -608,10 +674,12 @@ function fitReplay() {
   }
   const bounds = new maplibregl.LngLatBounds();
   for (const { p } of replay.points) bounds.extend(p);
-  const panelTop = $('panel').getBoundingClientRect().top;
+  const panel = $('panel').getBoundingClientRect();
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
-    ? { top: Math.max(24, Math.min(roadPanelBottom + 12, panelTop - 64)), bottom: window.innerHeight - panelTop + 16, left: 24, right: 24 }
+    ? shortPhone.matches
+      ? sidePanelPadding()
+      : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
   const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
   const previousPadding = map.getPadding();
@@ -625,7 +693,10 @@ function endReplay(restoreCamera) {
   const { cameraMap, camera } = replay;
   replay = null;
   paintReplay();
-  if (restoreCamera && map && cameraMap === map) map.jumpTo(camera);
+  if (restoreCamera && map && cameraMap === map) {
+    map.jumpTo(camera);
+    scheduleSelectionFit();
+  }
 }
 
 function renderReplayPanel(s) {
@@ -810,10 +881,8 @@ function renderSelectionMap(s) {
     { type: 'Feature', properties: { c: '#16a34a' }, geometry: { type: 'Point', coordinates: c[0] } },
     { type: 'Feature', properties: { c: '#dc2626' }, geometry: { type: 'Point', coordinates: c[c.length - 1] } }]));
   traveledDist = null; lastTraveledAt = -Infinity; lastFollowAt = -Infinity;
-  // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
-  const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
   if (replay) fitReplay();
-  else moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+  else moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: liveSelectionPadding() });
 }
 
 function moveCamera(options) {

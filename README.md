@@ -76,6 +76,8 @@ Enable **Show NZTA road events** to see active state highway incidents and works
 
 Dashed routes and truck-list labels mark routes **possibly affected (estimate)** when event geometry is within roughly 120 metres of the saved route. This compares the full route, including travelled sections; it can match nearby roads or miss events, and does not change ETAs or indicate whether a route is safe to drive. Events refresh every two minutes while enabled. If either feed fails, the app clears the event and impact overlays and offers **Retry road events**; truck tracking continues.
 
+Use **Browse road events** to read event details even when the map is unavailable. With a working map, choosing an event opens a popup that stays open across refreshes while that event remains active.
+
 ## How it works
 
 1. **The simulator** sends a noisy GPS ping for each truck every 10–25 seconds, as a GTFS-RT `FeedMessage` (JSON):
