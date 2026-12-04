@@ -119,6 +119,8 @@ async function init() {
   const selectionLayout = new ResizeObserver(scheduleSelectionFit);
   selectionLayout.observe($('panel'));
   selectionLayout.observe($('roadEventsPanel'));
+  selectionLayout.observe($('sidebar'));
+  $('roadEventsBrowse').addEventListener('toggle', scheduleSelectionFit);
   reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
@@ -639,7 +641,7 @@ function scheduleSelectionFit() {
   if (!selectedId || selectionFitFrame) return;
   selectionFitFrame = requestAnimationFrame(() => {
     selectionFitFrame = 0;
-    if (replay) fitReplay();
+    if (replay) fitReplay({ layoutOnly: true });
     else if (map && selectedId) {
       const padding = liveSelectionPadding(), previous = map.getPadding();
       if (Object.keys(padding).some(side => padding[side] !== previous[side])) {
@@ -662,18 +664,17 @@ function sidePanelPadding() {
 }
 
 function liveSelectionPadding() {
-  return shortPhone.matches ? sidePanelPadding()
-    : { top: 0, left: 0, right: 0, bottom: isPhone() ? Math.round(window.innerHeight * 0.45) : 0 };
+  if (shortPhone.matches) return sidePanelPadding();
+  if (!isPhone()) return { top: 0, bottom: 0, left: 0, right: 0 };
+  const sidebar = $('sidebar');
+  const panelTop = $('panel').getBoundingClientRect().top;
+  const overlayTop = getComputedStyle(sidebar).visibility === 'visible'
+    ? Math.min(panelTop, sidebar.getBoundingClientRect().top) : panelTop;
+  return { top: $('roadEventsPanel').getBoundingClientRect().bottom, bottom: window.innerHeight - overlayTop, left: 0, right: 0 };
 }
 
-function fitReplay() {
+function fitReplay({ layoutOnly = false } = {}) {
   if (!map || !replay) return;
-  if (replay.cameraMap !== map) {
-    replay.cameraMap = map;
-    replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
-  }
-  const bounds = new maplibregl.LngLatBounds();
-  for (const { p } of replay.points) bounds.extend(p);
   const panel = $('panel').getBoundingClientRect();
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
@@ -681,6 +682,15 @@ function fitReplay() {
       ? sidePanelPadding()
       : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
+  const { clientWidth, clientHeight } = map.getCanvas();
+  const viewport = [clientWidth, clientHeight, ...Object.values(padding)].join(':');
+  if (replay.cameraMap !== map) {
+    replay.cameraMap = map;
+    replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
+  } else if (layoutOnly && replay.viewport === viewport) return;
+  replay.viewport = viewport;
+  const bounds = new maplibregl.LngLatBounds();
+  for (const { p } of replay.points) bounds.extend(p);
   const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
   const previousPadding = map.getPadding();
   if (Object.values(previousPadding).some(Boolean)) map.setPadding(unpadded);
