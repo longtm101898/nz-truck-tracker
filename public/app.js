@@ -119,6 +119,8 @@ async function init() {
   const selectionLayout = new ResizeObserver(scheduleSelectionFit);
   selectionLayout.observe($('panel'));
   selectionLayout.observe($('roadEventsPanel'));
+  selectionLayout.observe($('sidebar'));
+  $('roadEventsBrowse').addEventListener('toggle', scheduleSelectionFit);
   reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
@@ -663,12 +665,12 @@ function sidePanelPadding() {
 
 function liveSelectionPadding() {
   if (shortPhone.matches) return sidePanelPadding();
-  return {
-    top: isPhone() ? $('roadEventsPanel').getBoundingClientRect().bottom : 0,
-    bottom: isPhone() ? window.innerHeight - $('panel').getBoundingClientRect().top : 0,
-    left: 0,
-    right: 0,
-  };
+  if (!isPhone()) return { top: 0, bottom: 0, left: 0, right: 0 };
+  const sidebar = $('sidebar');
+  const panelTop = $('panel').getBoundingClientRect().top;
+  const overlayTop = getComputedStyle(sidebar).visibility === 'visible'
+    ? Math.min(panelTop, sidebar.getBoundingClientRect().top) : panelTop;
+  return { top: $('roadEventsPanel').getBoundingClientRect().bottom, bottom: window.innerHeight - overlayTop, left: 0, right: 0 };
 }
 
 function fitReplay() {

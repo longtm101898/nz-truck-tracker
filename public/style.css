@@ -106,6 +106,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 }
 
 @media (max-width: 700px) and (min-height: 421px) {
+  #mapFallback[hidden] ~ #sidebar[inert] { max-height: calc(60% - 48px); }
   body:has(#panel:not(.hidden)) #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden]) #roadEventsBrowse[open]:not([hidden])) {
     max-height: 40vh; overflow: auto;
   }
