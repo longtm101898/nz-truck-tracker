@@ -462,8 +462,12 @@ function fitReplay() {
   const padding = isPhone()
     ? { top: 24, bottom: window.innerHeight - $('panel').getBoundingClientRect().top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
+  const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
+  const previousPadding = map.getPadding();
+  if (Object.values(previousPadding).some(Boolean)) map.setPadding(unpadded);
   const camera = map.cameraForBounds(bounds, { maxZoom: 12.5, padding });
-  if (camera) map.jumpTo({ ...camera, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+  if (camera) map.jumpTo(camera);
+  else map.setPadding(previousPadding);
 }
 
 function endReplay(restoreCamera) {
