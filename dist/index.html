@@ -42,15 +42,29 @@
   <div class="plate" id="pPlate">—</div>
   <div class="route" id="pRoute">—</div>
   <div class="driver" id="pDriver"></div>
-  <div class="progress"><div class="bar" aria-hidden="true"><div id="pBar"></div></div><span id="pPct">0%</span></div>
-  <div class="ends"><span id="pFrom"></span><span id="pTo"></span></div>
-  <div class="grid">
-    <div><span class="lbl">Speed</span><b id="pSpeed">—</b></div>
-    <div><span class="lbl">Remaining</span><b id="pRemain">—</b></div>
-    <div><span class="lbl">ETA (NZ time)</span><b id="pEta">—</b></div>
-    <div><span class="lbl">Last updated</span><b id="pUpdated">—</b></div>
+  <div id="liveDetails">
+    <div class="progress"><div class="bar" aria-hidden="true"><div id="pBar"></div></div><span id="pPct">0%</span></div>
+    <div class="ends"><span id="pFrom"></span><span id="pTo"></span></div>
+    <div class="grid">
+      <div><span class="lbl">Speed</span><b id="pSpeed">—</b></div>
+      <div><span class="lbl">Remaining</span><b id="pRemain">—</b></div>
+      <div><span class="lbl">ETA (NZ time)</span><b id="pEta">—</b></div>
+      <div><span class="lbl">Last updated</span><b id="pUpdated">—</b></div>
+    </div>
+    <div class="status" id="pStatus"></div>
   </div>
-  <div class="status" id="pStatus"></div>
+  <div class="replay">
+    <button id="replayToggle" type="button" aria-expanded="false" aria-controls="replayControls" disabled>Replay this trip</button>
+    <p id="replayWaiting">Replay needs at least two GPS fixes from this trip.</p>
+    <div id="replayControls" hidden>
+      <p>Recorded GPS fixes · dotted line connects fixes</p>
+      <label for="replaySeek">Recorded location</label>
+      <input id="replaySeek" type="range" min="0" value="0" step="1">
+      <p id="replayTime"></p>
+      <button id="replayPlay" type="button">Play</button>
+      <p id="replayMotionNote" hidden>Map animation is paused. Use the slider to step through fixes.</p>
+    </div>
+  </div>
   <label class="toggle panel-pause"><input type="checkbox" id="panelPauseMotion" /> Pause map animation</label>
   <label class="toggle"><input type="checkbox" id="follow" checked /> Follow truck</label>
 </section>

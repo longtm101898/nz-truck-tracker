@@ -53,6 +53,11 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 .grid b { font-size: 15px; }
 .status { margin-top: 10px; font-size: 12px; color: #15803d; }
 .status.stopped { color: #b91c1c; }
+.replay { margin-top: 10px; font-size: 13px; }
+.replay button { min-height: 28px; padding: 2px 8px; }
+.replay p { margin: 4px 0; color: #595959; }
+#replayControls { margin-top: 5px; padding: 5px 0; }
+#replaySeek { display: block; width: 100%; margin: 0; accent-color: #7e22ce; }
 
 /* phones: list becomes a bottom strip, panel a bottom sheet */
 @media (max-width: 700px) {
