@@ -4,6 +4,7 @@ import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
 import { sseSource, localSource } from './source.js';
+import { recordTripFix, tripReplayFeatures } from './trip-replay.js';
 import { matchesTruckSearch, truckSearchTerms } from './truck-search.js';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';   // OpenFreeMap: free, no API key
@@ -27,6 +28,7 @@ const TRUCK_UPDATE_MS = 1000 / 30;
 const FOLLOW_UPDATE_MS = 1000 / 15;
 const MAP_LIBRARY_TIMEOUT_MS = 4000;
 const BASEMAP_TIMEOUT_MS = 15000;
+const REPLAY_STEP_MS = 750;
 
 const $ = (id) => document.getElementById(id);
 const routes = new Map();       // route_id -> { feature, line, color, name, from, to }
@@ -35,6 +37,7 @@ let simSpeed = 1, staleMs = 75000, selectedId = null, lastFrame = null, pingsDir
 let trucksDirty = true, lastTrucksAt = -Infinity, lastTraveledAt = -Infinity, traveledDist = null, lastFollowAt = -Infinity;
 let map = null, returnFocus = null;
 let motionPaused = false;
+let replay = null;
 const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
@@ -62,6 +65,14 @@ async function init() {
   };
   syncMotion();
   $('follow').onchange = (e) => setFollow(e.target.checked);
+  $('replayToggle').onclick = toggleReplay;
+  $('replayPlay').onclick = toggleReplayPlayback;
+  $('replaySeek').oninput = (e) => {
+    if (!replay) return;
+    replay.index = Number(e.target.value);
+    replay.nextAt = null;
+    renderReplayCursor();
+  };
   $('showPings').onchange = syncPingsVisibility;
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
   for (const [filter, { button }] of fleetFilters) {
@@ -226,6 +237,11 @@ function setupMap() {
     'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 12, 1.3],
     'text-field': ['get', 'plate'], 'text-size': 11, 'text-offset': [0, 2.2], 'text-allow-overlap': true, 'text-font': ['Noto Sans Bold'] },
     paint: { 'text-color': '#111', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+  map.addSource('tripReplay', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'replayTrail', type: 'line', source: 'tripReplay', filter: ['==', '$type', 'LineString'],
+    paint: { 'line-color': '#7e22ce', 'line-width': 4, 'line-dasharray': [1, 1.5] } });
+  map.addLayer({ id: 'replayCursor', type: 'circle', source: 'tripReplay', filter: ['==', '$type', 'Point'],
+    paint: { 'circle-color': '#7e22ce', 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 
   // generous hit box so a truck can be tapped with a finger; nearest truck to the tap wins
   map.on('click', (e) => {
@@ -243,6 +259,7 @@ function setupMap() {
   syncPingsVisibility();
   pingsDirty = trucksDirty = true;
   if (selectedId) renderSelectionMap(vehicles.get(selectedId));
+  paintReplay();
 }
 
 function syncPingsVisibility() {
@@ -262,6 +279,10 @@ function syncMotion() {
   $('pauseMotion').checked = $('panelPauseMotion').checked = motionPaused;
   document.documentElement.classList.toggle('motion-paused', motionPaused);
   if (reduceAnimation()) { setFollow(false); map?.stop(); }
+  if (replay) {
+    if (motionPaused) replay.nextAt = null;
+    renderReplayCursor();
+  }
 }
 
 function setStatus(state, text) {
@@ -308,7 +329,7 @@ function onEntity(ent, headerTs, full = false) {
   const fwd = Math.max(5000, speed * simSpeed * ((now() - (s?.anchorAt ?? now())) / 1000 + ageMs / 1000 + 30) * 1.5);
   const snap = Geo.project(route.line, raw, { hint: newTrip ? null : s.anchorDist, fwd });
   if (newTrip) {
-    s = { id: ent.id, pings: [], displayDist: snap.along, bearing: null, pos: null };
+    s = { id: ent.id, pings: [], tripFixes: [], displayDist: snap.along, bearing: null, pos: null };
     vehicles.set(ent.id, s);
   } else if (full && snap.along < s.displayDist - 500) {
     s.displayDist = snap.along;   // resync after reconnect/server restart: allow one backward correction
@@ -321,6 +342,7 @@ function onEntity(ent, headerTs, full = false) {
   });
   if (!s.pos) s.pos = Geo.pointAt(route.line, s.displayDist).p;
   s.pings.push(raw); if (s.pings.length > 8) s.pings.shift();
+  recordTripFix(s.tripFixes, s.lastTs, s.anchorDist);
 }
 const now = () => performance.now();
 
@@ -378,11 +400,16 @@ function frame(t) {
       traveledDist = s.displayDist;
       map.getSource('traveled').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: Geo.slice(routes.get(s.routeId).line, 0, s.displayDist) } });
     }
-    if (map && follow && !map.isMoving() && t - lastFollowAt >= FOLLOW_UPDATE_MS) {
+    if (map && follow && !replay && !map.isMoving() && t - lastFollowAt >= FOLLOW_UPDATE_MS) {
       lastFollowAt = t;
       if (map.project(map.getCenter()).dist(map.project(s.pos)) >= 1) map.jumpTo({ center: s.pos });
     }
     if (t - (s.panelAt || 0) > 500) { s.panelAt = t; renderPanel(s); }
+  }
+  if (replay?.nextAt != null && t >= replay.nextAt) {
+    replay.index++;
+    replay.nextAt = replay.index < replay.points.length - 1 ? t + REPLAY_STEP_MS : null;
+    renderReplayCursor();
   }
   requestAnimationFrame(frame);
 }
@@ -399,6 +426,7 @@ function stats(s) {
 const fmtNum = (n, d = 0) => n.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtDur = (sec) => { const t = Math.round(sec / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h} h ${m} min` : `${m} min`; };
 const fmtClock = (d) => d.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit', timeZone: NZ_TZ, timeZoneName: 'short' });
+const replayClock = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: NZ_TZ, timeZoneName: 'short' });
 const fmtAgo = (ms) => { const sec = Math.max(0, Math.round(ms / 1000)); return sec < 5 ? 'just now' : sec < 60 ? `${sec} s ago` : `${Math.floor(sec / 60)} min ${sec % 60} s ago`; };
 const kmh = (s, t) => (s.status === 'STOPPED_AT' || isStale(s, t) ? 0 : Math.round(s.speed * 3.6));
 
@@ -418,6 +446,94 @@ function renderPanel(s) {
   $('pStatus').textContent = stale ? '● Signal lost – holding estimated position'
     : st.arrived ? '● Arrived, unloading'
     : `● On the way · GPS fix ${fmtNum(s.snapErr)} m from route`;
+  renderReplayPanel(s);
+}
+
+function toggleReplay() {
+  const s = vehicles.get(selectedId);
+  if (!s) return;
+  if (replay) {
+    endReplay(true);
+    renderReplayPanel(s);
+    return;
+  }
+  if (s.tripFixes.length < 2) return;
+  const line = routes.get(s.routeId).line;
+  replay = {
+    truck: s, points: s.tripFixes.map(({ timestamp, distanceM }) => ({ timestamp, p: Geo.pointAt(line, distanceM).p })),
+    index: 0, nextAt: null,
+  };
+  renderReplayPanel(s);
+  renderReplayCursor();
+  fitReplay();
+}
+
+function fitReplay() {
+  if (!map || !replay) return;
+  if (replay.cameraMap !== map) {
+    replay.cameraMap = map;
+    replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
+  }
+  const bounds = new maplibregl.LngLatBounds();
+  for (const { p } of replay.points) bounds.extend(p);
+  const padding = isPhone()
+    ? { top: 24, bottom: window.innerHeight - $('panel').getBoundingClientRect().top + 16, left: 24, right: 24 }
+    : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
+  const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
+  const previousPadding = map.getPadding();
+  if (Object.values(previousPadding).some(Boolean)) map.setPadding(unpadded);
+  const camera = map.cameraForBounds(bounds, { maxZoom: 12.5, padding });
+  if (camera) map.jumpTo(camera);
+  else map.setPadding(previousPadding);
+}
+
+function endReplay(restoreCamera) {
+  const { cameraMap, camera } = replay;
+  replay = null;
+  paintReplay();
+  if (restoreCamera && map && cameraMap === map) map.jumpTo(camera);
+}
+
+function renderReplayPanel(s) {
+  const toggle = $('replayToggle'), controls = $('replayControls');
+  const tripChanged = replay && replay.truck !== s;
+  const restoreFocus = tripChanged && (controls.contains(document.activeElement) || document.activeElement === toggle);
+  if (tripChanged) endReplay(true);
+  const label = replay ? 'Back to live' : 'Replay this trip';
+  if (toggle.textContent !== label) toggle.textContent = label;
+  toggle.setAttribute('aria-expanded', String(Boolean(replay)));
+  toggle.disabled = s.tripFixes.length < 2;
+  $('replayWaiting').hidden = !toggle.disabled;
+  $('liveDetails').hidden = Boolean(replay);
+  controls.hidden = !replay;
+  if (restoreFocus) (toggle.disabled ? $('closePanel') : toggle).focus();
+}
+
+function toggleReplayPlayback() {
+  if (!replay || motionPaused) return;
+  if (replay.nextAt != null) replay.nextAt = null;
+  else {
+    if (replay.index === replay.points.length - 1) replay.index = 0;
+    replay.nextAt = now() + REPLAY_STEP_MS;
+  }
+  renderReplayCursor();
+}
+
+function renderReplayCursor() {
+  const seek = $('replaySeek'), play = $('replayPlay');
+  const label = `Fix ${replay.index + 1} of ${replay.points.length} · ${replayClock.format(replay.points[replay.index].timestamp * 1000)}`;
+  seek.max = replay.points.length - 1;
+  seek.value = replay.index;
+  seek.setAttribute('aria-valuetext', label);
+  $('replayTime').textContent = label;
+  play.textContent = replay.nextAt == null ? 'Play' : 'Pause replay';
+  play.disabled = motionPaused;
+  $('replayMotionNote').hidden = !motionPaused;
+  paintReplay();
+}
+
+function paintReplay() {
+  if (map) map.getSource('tripReplay').setData(replay ? fc(tripReplayFeatures(replay.points, replay.index)) : empty());
 }
 
 const listItems = new Map();     // vehicle id -> reusable list entry
@@ -527,6 +643,7 @@ function renderList(reorder = false) {
 function select(id, trigger) {
   if (id && !vehicles.has(id)) id = null;
   const wasSelected = selectedId;
+  if (replay && id !== wasSelected) endReplay(false);
   selectedId = id;
   $('panel').classList.toggle('hidden', !id);
   syncSidebar();
@@ -560,7 +677,8 @@ function renderSelectionMap(s) {
   traveledDist = null; lastTraveledAt = -Infinity; lastFollowAt = -Infinity;
   // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
   const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
-  moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+  if (replay) fitReplay();
+  else moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
 }
 
 function moveCamera(options) {
