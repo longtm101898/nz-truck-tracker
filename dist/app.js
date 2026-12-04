@@ -641,7 +641,7 @@ function scheduleSelectionFit() {
   if (!selectedId || selectionFitFrame) return;
   selectionFitFrame = requestAnimationFrame(() => {
     selectionFitFrame = 0;
-    if (replay) fitReplay();
+    if (replay) fitReplay({ layoutOnly: true });
     else if (map && selectedId) {
       const padding = liveSelectionPadding(), previous = map.getPadding();
       if (Object.keys(padding).some(side => padding[side] !== previous[side])) {
@@ -673,7 +673,7 @@ function liveSelectionPadding() {
   return { top: $('roadEventsPanel').getBoundingClientRect().bottom, bottom: window.innerHeight - overlayTop, left: 0, right: 0 };
 }
 
-function fitReplay() {
+function fitReplay({ layoutOnly = false } = {}) {
   if (!map || !replay) return;
   const panel = $('panel').getBoundingClientRect();
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
@@ -687,7 +687,7 @@ function fitReplay() {
   if (replay.cameraMap !== map) {
     replay.cameraMap = map;
     replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
-  } else if (replay.viewport === viewport) return;
+  } else if (layoutOnly && replay.viewport === viewport) return;
   replay.viewport = viewport;
   const bounds = new maplibregl.LngLatBounds();
   for (const { p } of replay.points) bounds.extend(p);
