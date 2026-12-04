@@ -69,6 +69,7 @@ async function init() {
   $('retryMap').onclick = () => { $('mapStatus').focus(); loadMap(); };
   $('showRoadEvents').onchange = syncRoadEvents;
   $('retryRoadEvents').onclick = () => { $('showRoadEvents').focus(); refreshRoadEvents(); };
+  if ($('showRoadEvents').checked) syncRoadEvents();
   for (const [filter, { button }] of fleetFilters) {
     button.onclick = () => {
       const hash = `#fleet=${filter}`;
