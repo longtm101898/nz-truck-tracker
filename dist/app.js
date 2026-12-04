@@ -675,12 +675,6 @@ function liveSelectionPadding() {
 
 function fitReplay() {
   if (!map || !replay) return;
-  if (replay.cameraMap !== map) {
-    replay.cameraMap = map;
-    replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
-  }
-  const bounds = new maplibregl.LngLatBounds();
-  for (const { p } of replay.points) bounds.extend(p);
   const panel = $('panel').getBoundingClientRect();
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
@@ -688,6 +682,15 @@ function fitReplay() {
       ? sidePanelPadding()
       : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
+  const { clientWidth, clientHeight } = map.getCanvas();
+  const viewport = [clientWidth, clientHeight, ...Object.values(padding)].join(':');
+  if (replay.cameraMap !== map) {
+    replay.cameraMap = map;
+    replay.camera = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), padding: map.getPadding() };
+  } else if (replay.viewport === viewport) return;
+  replay.viewport = viewport;
+  const bounds = new maplibregl.LngLatBounds();
+  for (const { p } of replay.points) bounds.extend(p);
   const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
   const previousPadding = map.getPadding();
   if (Object.values(previousPadding).some(Boolean)) map.setPadding(unpadded);
