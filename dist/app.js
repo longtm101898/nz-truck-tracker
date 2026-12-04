@@ -119,6 +119,7 @@ function loadMap() {
     map = null;
     candidate?.off('webglcontextlost', onContextLost);
     candidate?.remove();
+    syncRoadEventListButtons();
     status.textContent = 'Map unavailable. Truck tracking is still available in the list.';
     $('mapFallback').hidden = false;
     retry.hidden = false;
@@ -248,6 +249,7 @@ function setupMap() {
   map.on('dragstart', () => setFollow(false));
   syncPingsVisibility();
   paintRoadEvents();
+  syncRoadEventListButtons();
   pingsDirty = trucksDirty = true;
   if (selectedId) renderSelectionMap(vehicles.get(selectedId));
 }
@@ -300,6 +302,7 @@ function applyRoadEvents(events) {
     ? `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${affectedRoutes.size} ${affectedRoutes.size === 1 ? 'route' : 'routes'} possibly affected`
     : 'No active NZTA road events reported.';
   $('roadEventsLegend').hidden = !affectedRoutes.size;
+  renderRoadEventList(events);
   paintRoadEvents();
   renderList();
 }
@@ -308,6 +311,45 @@ function paintRoadEvents() {
   if (!map) return;
   map.getSource('roadEvents').setData(fc(roadFeatures));
   map.getSource('affectedRoutes').setData(fc([...affectedRoutes].map(id => routes.get(id).feature)));
+}
+
+function renderRoadEventList(events) {
+  const browse = $('roadEventsBrowse'), list = $('roadEventsList');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.event : null;
+  list.replaceChildren(...events.map(({ geometry, properties = {} }) => {
+    const { OBJECTID, locationArea, eventType, impact } = properties ?? {};
+    const { type, coordinates } = geometry;
+    const at = type === 'Point' ? coordinates : type === 'LineString' ? coordinates[0] : coordinates[0][0];
+    const row = document.createElement('li'), button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.event = `${type}:${OBJECTID ?? at.join(',')}`;
+    button.textContent = [locationArea || 'NZTA road event', eventType, impact].filter(Boolean).join(' · ');
+    button.onclick = () => locateRoadEvent(properties ?? {}, at);
+    row.append(button);
+    return row;
+  }));
+  browse.hidden = !events.length;
+  syncRoadEventListButtons();
+  if (focused) {
+    const match = [...list.querySelectorAll('button')].find(button => button.dataset.event === focused);
+    (match ?? (browse.hidden ? $('showRoadEvents') : browse.querySelector('summary'))).focus();
+  }
+}
+
+function syncRoadEventListButtons() {
+  for (const button of $('roadEventsList').querySelectorAll('button')) button.disabled = !map;
+}
+
+function locateRoadEvent(properties, at) {
+  if (selectedId) select(null);
+  setFollow(false);
+  const browse = $('roadEventsBrowse'), summary = browse.querySelector('summary');
+  browse.open = false;
+  const y = isPhone() ? ($('roadEventsPanel').getBoundingClientRect().bottom + $('sidebar').getBoundingClientRect().top) / 2 : innerHeight / 2;
+  map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 9), offset: [0, y - innerHeight / 2],
+    padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: reduceAnimation() ? 0 : 500 });
+  showRoadPopup(properties, at);
+  roadPopup.on('close', () => { if (document.activeElement === document.body && !browse.hidden) summary.focus(); });
 }
 
 function showRoadPopup(properties, at) {

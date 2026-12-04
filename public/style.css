@@ -10,6 +10,10 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #roadEventsPanel .toggle { margin-top: 0; }
 #roadEventsPanel p { margin: 4px 0; color: #475569; }
 #roadEventsLegend span { color: #b45309; font-weight: 800; }
+#roadEventsBrowse summary { cursor: pointer; }
+#roadEventsList { max-height: min(9rem, 15vh); overflow: auto; list-style: none; margin: 4px 0 0; padding: 0; }
+#roadEventsList button { width: 100%; min-height: 24px; padding: 3px 5px; text-align: left; font: inherit; }
+#roadEventsList button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
 #retryRoadEvents { min-height: 24px; }
 .road-event-popup p { margin: 4px 0; }
 #sidebar { position: absolute; top: 12px; left: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto;
