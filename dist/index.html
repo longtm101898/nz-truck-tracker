@@ -23,6 +23,9 @@
     <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
   </header>
   <label class="toggle"><input type="checkbox" id="pauseMotion" /> Pause map animation</label>
+  <label class="sr-only" for="truckSearch">Find trucks by plate or route</label>
+  <input type="search" id="truckSearch" placeholder="Find by plate or route" autocomplete="off" aria-keyshortcuts="/">
+  <p id="searchResults" class="sr-only" role="status"></p>
   <div id="fleetFilters" role="group" aria-label="Filter trucks">
     <button type="button" data-filter="all" aria-pressed="true">All <span>0</span></button>
     <button type="button" data-filter="needs-attention" aria-pressed="false">Needs attention <span>0</span></button>

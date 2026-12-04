@@ -4,6 +4,7 @@ import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
 import { sseSource, localSource } from './source.js';
+import { matchesTruckSearch, truckSearchTerms } from './truck-search.js';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';   // OpenFreeMap: free, no API key
 const COLORS = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f'];
@@ -17,7 +18,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
 const homePadding = () => isPhone()
-  ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.5) + 48 }
+  ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.56) + 48 }
   : { top: 30, right: 60, bottom: 30, left: 330 };
 const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
 const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
@@ -70,12 +71,28 @@ async function init() {
     };
   }
   window.addEventListener('hashchange', syncFleetFilter);
+  const search = $('truckSearch');
+  search.addEventListener('input', syncTruckSearch);
+  syncTruckSearch();
   syncFleetFilter();
   $('truckList').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-id]');
     if (button) select(button.dataset.id, button);
   });
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.key === 'Escape' && e.target === search && search.value) {
+      e.preventDefault();
+      search.value = '';
+      syncTruckSearch();
+      return;
+    }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !$('sidebar').inert
+      && !e.target.closest?.('input, textarea, select, [role="textbox"]') && !e.target.isContentEditable) {
+      e.preventDefault();
+      search.focus();
+      return;
+    }
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
@@ -408,6 +425,12 @@ const fleetFilters = new Map([...$('fleetFilters').querySelectorAll('button')].m
   button.dataset.filter, { button, count: button.lastElementChild, label: button.firstChild.textContent.trim() },
 ]));
 let activeFilter, fleetConnection = 'connecting', hasFleetSnapshot = false, previousAttention = null;
+let searchTerms = [];
+
+function syncTruckSearch() {
+  searchTerms = truckSearchTerms($('truckSearch').value);
+  if (activeFilter) renderList(true);
+}
 
 function syncFleetFilter() {
   const filter = fleetFilter(location.hash);
@@ -422,7 +445,7 @@ function renderFleetEmpty() {
   empty.hidden = $('truckList').childElementCount > 0;
   const message = !hasFleetSnapshot
     ? fleetConnection === 'offline' ? 'Vehicle data unavailable.' : 'Waiting for the first vehicle update…'
-    : activeFilter === ALL ? 'No trucks reported.' : 'No trucks match this filter.';
+    : searchTerms.length ? 'No trucks match your search.' : activeFilter === ALL ? 'No trucks reported.' : 'No trucks match this filter.';
   if (empty.textContent !== message) empty.textContent = message;
 }
 
@@ -458,7 +481,8 @@ function renderList(reorder = false) {
   }
   announceAttention(entries);
   const visible = entries.filter(({ category, s }) => {
-    if (activeFilter === ALL || activeFilter === category) return true;
+    if ((activeFilter === ALL || activeFilter === category)
+      && (!searchTerms.length || matchesTruckSearch(s.plate, routes.get(s.routeId).name, searchTerms))) return true;
     listItems.get(s.id)?.li.remove();
     return false;
   });
@@ -491,6 +515,10 @@ function renderList(reorder = false) {
     } else if (!it.li.isConnected) ul.append(it.li);
   });
   renderFleetEmpty();
+  const results = $('searchResults');
+  const summary = hasFleetSnapshot && searchTerms.length
+    ? `${visible.length} matching ${visible.length === 1 ? 'truck' : 'trucks'}.` : '';
+  if (results.textContent !== summary) results.textContent = summary;
   if (focused && document.activeElement !== focused) {
     (focused.isConnected ? focused : fleetFilters.get(activeFilter).button).focus();
   }
