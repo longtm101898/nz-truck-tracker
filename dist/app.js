@@ -228,12 +228,16 @@ function setupMap() {
   // generous hit box so a truck can be tapped with a finger; nearest truck to the tap wins
   map.on('click', (e) => {
     const { x, y } = e.point;
-    const hits = map.queryRenderedFeatures([[x - TAP_PX, y - TAP_PX], [x + TAP_PX, y + TAP_PX]], { layers: ['trucks'] });
+    let hits = map.queryRenderedFeatures(e.point, { layers: ['trucks'] });
     if (!hits.length) {
       const [event] = map.queryRenderedFeatures(e.point, { layers: ['roadEventPoints', 'roadEventLines'] });
-      if (event) showRoadPopup(event.properties ?? {}, e.lngLat);
-      return;
+      if (event) {
+        showRoadPopup(event.properties ?? {}, e.lngLat);
+        return;
+      }
+      hits = map.queryRenderedFeatures([[x - TAP_PX, y - TAP_PX], [x + TAP_PX, y + TAP_PX]], { layers: ['trucks'] });
     }
+    if (!hits.length) return;
     const d = (f) => { const q = map.project(f.geometry.coordinates); return (q.x - x) ** 2 + (q.y - y) ** 2; };
     hits.sort((a, b) => d(a) - d(b));
     select(hits[0].properties.id, map.getCanvas());
