@@ -43,7 +43,7 @@ let map = null, returnFocus = null;
 let motionPaused = false;
 let roadFeatures = [], affectedRoutes = new Set(), roadRequest = null, roadTimer, roadPopup;
 let replay = null;
-let replayFitFrame = 0;
+let selectionFitFrame = 0;
 const reduceAnimation = () => reducedMotion.matches || motionPaused;
 
 // Truck icon drawn on a canvas, nose pointing up (= bearing 0), coloured per route.
@@ -116,9 +116,9 @@ async function init() {
     if (e.key === 'Escape' && selectedId) { e.preventDefault(); select(null); }
   });
   phone.addEventListener('change', syncSidebar);
-  const replayLayout = new ResizeObserver(scheduleReplayFit);
-  replayLayout.observe($('panel'));
-  replayLayout.observe($('roadEventsPanel'));
+  const selectionLayout = new ResizeObserver(scheduleSelectionFit);
+  selectionLayout.observe($('panel'));
+  selectionLayout.observe($('roadEventsPanel'));
   reducedMotion.addEventListener('change', syncMotion);
   let routesFC;
   try {
@@ -287,7 +287,7 @@ function setupMap() {
   map.on('mouseleave', 'trucks', () => { map.getCanvas().style.cursor = ''; });
   // user panning/zooming turns off follow mode instead of fighting the camera
   map.on('dragstart', () => setFollow(false));
-  map.on('resize', scheduleReplayFit);
+  map.on('resize', scheduleSelectionFit);
   syncPingsVisibility();
   paintRoadEvents();
   syncRoadEventListButtons();
@@ -629,12 +629,35 @@ function toggleReplay() {
   fitReplay();
 }
 
-function scheduleReplayFit() {
-  if (!replay || replayFitFrame) return;
-  replayFitFrame = requestAnimationFrame(() => {
-    replayFitFrame = 0;
-    fitReplay();
+function scheduleSelectionFit() {
+  if (!selectedId || selectionFitFrame) return;
+  selectionFitFrame = requestAnimationFrame(() => {
+    selectionFitFrame = 0;
+    if (replay) fitReplay();
+    else if (map && selectedId) {
+      const padding = liveSelectionPadding(), previous = map.getPadding();
+      if (Object.keys(padding).some(side => padding[side] !== previous[side])) {
+        if (map.isMoving()) {
+          map.off('moveend', scheduleSelectionFit);
+          map.once('moveend', scheduleSelectionFit);
+        } else map.setPadding(padding);
+      }
+    }
   });
+}
+
+function sidePanelPadding() {
+  return {
+    top: Math.max(24, $('roadEventsPanel').getBoundingClientRect().bottom + 12),
+    bottom: 32,
+    left: 24,
+    right: window.innerWidth - $('panel').getBoundingClientRect().left + 12,
+  };
+}
+
+function liveSelectionPadding() {
+  return shortPhone.matches ? sidePanelPadding()
+    : { top: 0, left: 0, right: 0, bottom: isPhone() ? Math.round(window.innerHeight * 0.45) : 0 };
 }
 
 function fitReplay() {
@@ -649,7 +672,7 @@ function fitReplay() {
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
     ? shortPhone.matches
-      ? { top: Math.max(24, roadPanelBottom + 12), bottom: 32, left: 24, right: window.innerWidth - panel.left + 12 }
+      ? sidePanelPadding()
       : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
   const unpadded = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -664,7 +687,10 @@ function endReplay(restoreCamera) {
   const { cameraMap, camera } = replay;
   replay = null;
   paintReplay();
-  if (restoreCamera && map && cameraMap === map) map.jumpTo(camera);
+  if (restoreCamera && map && cameraMap === map) {
+    map.jumpTo(camera);
+    scheduleSelectionFit();
+  }
 }
 
 function renderReplayPanel(s) {
@@ -849,10 +875,8 @@ function renderSelectionMap(s) {
     { type: 'Feature', properties: { c: '#16a34a' }, geometry: { type: 'Point', coordinates: c[0] } },
     { type: 'Feature', properties: { c: '#dc2626' }, geometry: { type: 'Point', coordinates: c[c.length - 1] } }]));
   traveledDist = null; lastTraveledAt = -Infinity; lastFollowAt = -Infinity;
-  // on phones the panel is a bottom sheet: keep the truck in the visible upper part of the map
-  const bottom = isPhone() ? Math.round(window.innerHeight * 0.45) : 0;
   if (replay) fitReplay();
-  else moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: { top: 0, left: 0, right: 0, bottom } });
+  else moveCamera({ center: s.pos, zoom: 12.5, duration: 1500, padding: liveSelectionPadding() });
 }
 
 function moveCamera(options) {
