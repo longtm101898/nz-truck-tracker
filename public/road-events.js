@@ -37,6 +37,11 @@ export function roadEventKey(properties) {
   return Number.isInteger(roadEventLayer) && Number.isInteger(OBJECTID) ? `${roadEventLayer}:${OBJECTID}` : null;
 }
 
+export function roadEventAnchor({ type, coordinates }) {
+  if (type === 'Point') return coordinates;
+  return eventLines({ type, coordinates })[0][0];
+}
+
 export async function fetchRoadEvents(signal) {
   const pages = await Promise.all([0, 1].map(async layer => {
     const query = new URLSearchParams({

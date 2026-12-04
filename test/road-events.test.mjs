@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { affectedRoadRoutes, fetchRoadEvents, roadEventKey } from '../public/road-events.js';
+import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from '../public/road-events.js';
 
 const event = (type, coordinates) => ({ type: 'Feature', geometry: { type, coordinates }, properties: {} });
 const collection = (features, properties) => ({ type: 'FeatureCollection', features, properties });
@@ -39,6 +39,13 @@ test('road event identity is stable per source layer and independent of display 
   assert.notEqual(roadEventKey(point), roadEventKey({ ...point, roadEventLayer: 1 }));
   assert.equal(roadEventKey({ roadEventLayer: 0 }), null);
   assert.equal(roadEventKey(null), null);
+});
+
+test('road event anchors use the point or start of the first line', () => {
+  const start = [174.76, -36.85], end = [174.78, -36.85];
+  assert.deepEqual(roadEventAnchor({ type: 'Point', coordinates: start }), start);
+  assert.deepEqual(roadEventAnchor({ type: 'LineString', coordinates: [start, end] }), start);
+  assert.deepEqual(roadEventAnchor({ type: 'MultiLineString', coordinates: [[start, end], [end, start]] }), start);
 });
 
 test('road events reject a failed or invalid layer instead of returning partial data', async t => {

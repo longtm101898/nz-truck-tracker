@@ -3,7 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
-import { affectedRoadRoutes, fetchRoadEvents, roadEventKey } from './road-events.js';
+import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 import { recordTripFix, tripReplayFeatures } from './trip-replay.js';
 import { matchesTruckSearch, truckSearchTerms } from './truck-search.js';
@@ -337,6 +337,7 @@ async function refreshRoadEvents() {
 }
 
 function applyRoadEvents(events) {
+  const previousEvents = roadFeatures;
   roadFeatures = events;
   affectedRoutes = events.length ? affectedRoadRoutes(events, [...routes].map(([id, r]) => [id, r.line.coords])) : new Set();
   $('roadEventsStatus').textContent = events.length
@@ -346,7 +347,13 @@ function applyRoadEvents(events) {
   renderRoadEventList(events);
   if (roadPopup) {
     const current = roadPopup.key && events.find(event => roadEventKey(event.properties) === roadPopup.key);
-    if (current) updateRoadPopup(roadPopup, current.properties);
+    if (current) {
+      const previous = previousEvents.find(event => roadEventKey(event.properties) === roadPopup.key);
+      if (JSON.stringify(current.geometry) !== JSON.stringify(previous?.geometry)) {
+        roadPopup.popup.setLngLat(roadEventAnchor(current.geometry));
+      }
+      updateRoadPopup(roadPopup, current.properties);
+    }
     else roadPopup.popup.remove();
   }
   paintRoadEvents();
@@ -364,11 +371,10 @@ function renderRoadEventList(events) {
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.event : null;
   list.replaceChildren(...events.map(({ geometry, properties = {} }) => {
     const { locationArea, eventType, impact } = properties ?? {};
-    const { type, coordinates } = geometry;
-    const at = type === 'Point' ? coordinates : type === 'LineString' ? coordinates[0] : coordinates[0][0];
+    const at = roadEventAnchor(geometry);
     const row = document.createElement('li'), button = document.createElement('button');
     button.type = 'button';
-    button.dataset.event = roadEventKey(properties) ?? `${type}:${at.join(',')}`;
+    button.dataset.event = roadEventKey(properties) ?? `${geometry.type}:${at.join(',')}`;
     button.textContent = [locationArea || 'NZTA road event', eventType, impact].filter(Boolean).join(' · ');
     button.onclick = () => locateRoadEvent(properties ?? {}, at);
     const label = document.createElement('span');
