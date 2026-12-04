@@ -14,6 +14,9 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #roadEventsList { max-height: min(9rem, 15vh); overflow: auto; list-style: none; margin: 4px 0 0; padding: 0; }
 #roadEventsList button { width: 100%; min-height: 24px; padding: 3px 5px; text-align: left; font: inherit; }
 #roadEventsList button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+#roadEventsList .road-event-label { display: none; }
+#roadEventsList[data-map-unavailable] button { display: none; }
+#roadEventsList[data-map-unavailable] .road-event-label { display: block; padding: 4px; }
 #retryRoadEvents { min-height: 24px; }
 .road-event-popup p { margin: 4px 0; }
 .road-event-map-popup { z-index: 1; }
@@ -79,14 +82,27 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 @media (max-width: 700px) {
   #mapFallback { left: 12px; }
   #roadEventsPanel { left: 8px; max-width: calc(100% - 62px); }
-  #mapFallback:not([hidden]) + #roadEventsPanel { top: 116px; }
   /* Keep the map attribution visible even when it wraps to two lines. */
   #sidebar { top: auto; bottom: 48px; left: 8px; right: 8px; width: auto; max-height: 56%; padding: 10px; }
   #sidebar h1 { font-size: 15px; }
+  #truckSearch, #fleetFilters button { min-width: 44px; min-height: 44px; }
+  #fleetFilters button { padding-inline: 4px; font-size: 11px; }
   #truckList button { min-height: 44px; }
   #panel { left: 8px; right: 8px; bottom: 34px; width: auto; max-height: calc(60% - 34px); overflow: auto; z-index: 2; }
   .panel-pause { display: flex; }
   .maplibregl-ctrl-bottom-left { display: none; }   /* scale bar only */
+  body:has(#mapFallback:not([hidden])) { padding: 8px; }
+  #mapFallback:not([hidden]), #mapFallback:not([hidden]) ~ :is(#roadEventsPanel, #sidebar) {
+    position: relative; inset: auto; width: auto; max-width: none; max-height: none; margin: 0 0 8px;
+  }
+  #mapFallback:not([hidden]) ~ #sidebar[inert] { display: none; }
+  #mapFallback:not([hidden]) ~ #panel { position: relative; inset: auto; width: auto; max-height: none; }
+}
+
+@media (max-width: 700px) and (max-height: 420px) {
+  #roadEventsPanel { max-width: 42vw; }
+  #sidebar[inert] { visibility: hidden; }
+  #panel { left: auto; right: 48px; width: 42%; max-height: calc(100% - 50px); }
 }
 
 .motion-paused #pBar { transition: none; }

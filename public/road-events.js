@@ -32,6 +32,11 @@ function readRoadEventPage(data) {
   };
 }
 
+export function roadEventKey(properties) {
+  const { roadEventLayer, OBJECTID } = properties ?? {};
+  return Number.isInteger(roadEventLayer) && Number.isInteger(OBJECTID) ? `${roadEventLayer}:${OBJECTID}` : null;
+}
+
 export async function fetchRoadEvents(signal) {
   const pages = await Promise.all([0, 1].map(async layer => {
     const query = new URLSearchParams({
@@ -44,7 +49,7 @@ export async function fetchRoadEvents(signal) {
       const response = await fetch(`${SERVICE}/${layer}/query?${query}`, { signal });
       if (!response.ok) throw new Error(`Road-event request failed: ${response.status}`);
       const { features, more } = readRoadEventPage(await response.json());
-      events.push(...features);
+      events.push(...features.map(feature => ({ ...feature, properties: { ...feature.properties, roadEventLayer: layer } })));
       if (!more) return events;
     }
     throw new Error('Incomplete road-event feed');

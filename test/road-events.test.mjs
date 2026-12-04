@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { affectedRoadRoutes, fetchRoadEvents } from '../public/road-events.js';
+import { affectedRoadRoutes, fetchRoadEvents, roadEventKey } from '../public/road-events.js';
 
 const event = (type, coordinates) => ({ type: 'Feature', geometry: { type, coordinates }, properties: {} });
 const collection = (features, properties) => ({ type: 'FeatureCollection', features, properties });
@@ -27,8 +27,18 @@ test('road events request both active layers and follow ArcGIS transfer-limit fl
     assert.ok(data[key]);
     return Response.json(data[key]);
   });
-  assert.deepEqual(await fetchRoadEvents(controller.signal), [point, line, multiline]);
+  const events = await fetchRoadEvents(controller.signal);
+  assert.deepEqual(events.map(({ properties: { roadEventLayer, ...properties }, ...feature }) => ({ ...feature, properties })), [point, line, multiline]);
+  assert.deepEqual(events.map(({ properties }) => properties.roadEventLayer), [0, 1, 1]);
   assert.deepEqual(calls.sort(), ['0:0', '0:2000', '1:0']);
+});
+
+test('road event identity is stable per source layer and independent of display fields', () => {
+  const point = { roadEventLayer: 0, OBJECTID: 42, locationArea: 'Old name' };
+  assert.equal(roadEventKey(point), roadEventKey({ ...point, locationArea: 'New name' }));
+  assert.notEqual(roadEventKey(point), roadEventKey({ ...point, roadEventLayer: 1 }));
+  assert.equal(roadEventKey({ roadEventLayer: 0 }), null);
+  assert.equal(roadEventKey(null), null);
 });
 
 test('road events reject a failed or invalid layer instead of returning partial data', async t => {
