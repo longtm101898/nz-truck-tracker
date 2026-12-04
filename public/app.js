@@ -662,8 +662,13 @@ function sidePanelPadding() {
 }
 
 function liveSelectionPadding() {
-  return shortPhone.matches ? sidePanelPadding()
-    : { top: 0, left: 0, right: 0, bottom: isPhone() ? Math.round(window.innerHeight * 0.45) : 0 };
+  if (shortPhone.matches) return sidePanelPadding();
+  return {
+    top: isPhone() ? $('roadEventsPanel').getBoundingClientRect().bottom : 0,
+    bottom: isPhone() ? window.innerHeight - $('panel').getBoundingClientRect().top : 0,
+    left: 0,
+    right: 0,
+  };
 }
 
 function fitReplay() {

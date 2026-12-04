@@ -105,5 +105,14 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
   #panel { left: auto; right: 48px; width: 42%; max-height: calc(100% - 50px); }
 }
 
+@media (max-width: 700px) and (min-height: 421px) {
+  body:has(#panel:not(.hidden)) #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsBrowse[open]) {
+    max-height: 40vh; overflow: auto;
+  }
+  #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsBrowse[open]) ~ #panel {
+    max-height: calc(50% - 34px);
+  }
+}
+
 .motion-paused #pBar { transition: none; }
 @media (prefers-reduced-motion: reduce) { #pBar { transition: none; } }
