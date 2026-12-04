@@ -23,6 +23,16 @@
     <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
   </header>
   <label class="toggle"><input type="checkbox" id="pauseMotion" /> Pause map animation</label>
+  <div id="fleetFilters" role="group" aria-label="Filter trucks">
+    <button type="button" data-filter="all" aria-pressed="true">All <span>0</span></button>
+    <button type="button" data-filter="needs-attention" aria-pressed="false">Needs attention <span>0</span></button>
+    <button type="button" data-filter="arriving-soon" aria-pressed="false" aria-describedby="fleetEtaNote">Arriving soon <span>0</span></button>
+    <button type="button" data-filter="on-the-way" aria-pressed="false">On the way <span>0</span></button>
+    <button type="button" data-filter="arrived" aria-pressed="false">Arrived <span>0</span></button>
+  </div>
+  <p id="fleetEtaNote">Arriving soon: estimated ETA ≤ 30 min</p>
+  <p id="fleetAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+  <p id="fleetEmpty">Waiting for the first vehicle update…</p>
   <ul id="truckList" aria-label="Trucks"></ul>
   <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>
 </aside>

@@ -11,6 +11,14 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #bbb; }
 .dot.err { background: #dc2626; }
 .dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.25); }
+#fleetFilters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#fleetFilters button { min-height: 28px; padding: 2px 7px; border: 1px solid #cbd5e1; border-radius: 20px;
+  background: #fff; color: #1e293b; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+#fleetFilters button span { margin-left: 2px; font-variant-numeric: tabular-nums; }
+#fleetFilters button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
+#fleetFilters button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+#fleetEtaNote, #fleetEmpty { margin: 6px 0; font-size: 12px; color: #595959; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #truckList { list-style: none; margin: 10px 0; padding: 0; }
 #truckList li { margin-bottom: 6px; }
 #truckList button { width: 100%; padding: 8px; border-radius: 8px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border: 1px solid #eee; background: transparent; font: inherit; text-align: left; }
@@ -21,6 +29,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #truckList .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 #truckList .rt { font-size: 12px; color: #555; grid-column: 1 / -1; }
 #truckList .sp { font-size: 12px; color: #2563eb; font-weight: 600; }
+#truckList .group { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: #475569; }
+#truckList .group[data-category="needs-attention"] { color: #b91c1c; }
 #truckList .mini { grid-column: 1 / -1; height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
 #truckList .mini > i { display: block; height: 100%; background: #f59e0b; }
 .toggle { font-size: 13px; color: #444; display: flex; gap: 6px; align-items: center; min-height: 24px; margin-top: 6px; }
@@ -47,8 +57,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 /* phones: list becomes a bottom strip, panel a bottom sheet */
 @media (max-width: 700px) {
   #mapFallback { left: 12px; }
-  /* bottom: 34px keeps the map attribution (bottom-right) visible – required by the OSM licence */
-  #sidebar { top: auto; bottom: 34px; left: 8px; right: 8px; width: auto; max-height: 38%; padding: 10px; }
+  /* Keep the map attribution visible even when it wraps to two lines. */
+  #sidebar { top: auto; bottom: 48px; left: 8px; right: 8px; width: auto; max-height: 50%; padding: 10px; }
   #sidebar h1 { font-size: 15px; }
   #truckList button { min-height: 44px; }
   #panel { left: 8px; right: 8px; bottom: 34px; width: auto; max-height: calc(60% - 34px); overflow: auto; z-index: 2; }
