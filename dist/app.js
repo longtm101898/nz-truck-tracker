@@ -3,7 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
-import { sidePanelPadding } from './map-layout.js';
+import { overviewCamera, sidePanelPadding } from './map-layout.js';
 import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 import { staleSignalTransition } from './stale-signal-alert.js';
@@ -27,7 +27,6 @@ const homePadding = () => shortPhone.matches
   : isPhone()
   ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.56) + 48 }
   : { top: 30, right: 60, bottom: 30, left: 330 };
-const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
 const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
 const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
 const TRUCK_UPDATE_MS = 1000 / 30;
@@ -909,7 +908,7 @@ function renderSelectionMap(s) {
   if (!s) {
     map.getSource('traveled').setData(empty()); map.getSource('endpoints').setData(empty());
     map.setPaintProperty('routes', 'line-opacity', 0.75);
-    moveCamera(homeCamera()); return;
+    moveCamera(overviewCamera(map, NZ_BOUNDS, homePadding())); return;
   }
   const r = routes.get(s.routeId), c = r.line.coords;
   map.setPaintProperty('routes', 'line-opacity', ['case', ['==', ['get', 'id'], s.routeId], 0.95, 0.15]);
