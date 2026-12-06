@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #map { position: absolute; inset: 0; }
 #mapFallback { position: absolute; top: 12px; left: 324px; right: 12px; width: fit-content; padding: 12px; border-radius: 12px; background: #f5f8ff; }
 #mapStatus { margin: 0 0 6px; }
-#retryMap { min-height: 24px; }
+#retryMap { min-height: 44px; }
 #roadEventsPanel { position: absolute; top: 12px; left: 324px; max-width: 252px; padding: 6px 10px;
   border-radius: 8px; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.15); font-size: 12px; }
 #mapFallback:not([hidden]) + #roadEventsPanel { top: 108px; }
@@ -12,41 +12,44 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #staleSignalAlert { position: relative; z-index: 1; margin: 0 0 6px; padding: 6px;
   border: 1px solid #b45309; border-radius: 6px; background: #fff7ed; }
 #roadEventsPanel #staleSignalMessage { margin: 0 0 4px; color: #78350f; font-weight: 700; overflow-wrap: anywhere; }
-#staleSignalAlert button { min-height: 28px; font: inherit; }
+#staleSignalAlert button { min-height: 44px; min-width: 44px; font: inherit; }
 #roadEventsLegend span { color: #b45309; font-weight: 800; }
-#roadEventsBrowse summary { cursor: pointer; }
+#roadEventsBrowse summary, #mapOptions summary { min-height: 44px; align-content: center; cursor: pointer; }
 #roadEventsList { max-height: min(9rem, 15vh); overflow: auto; list-style: none; margin: 4px 0 0; padding: 0; }
-#roadEventsList button { width: 100%; min-height: 24px; padding: 3px 5px; text-align: left; font: inherit; }
+#roadEventsList button { width: 100%; min-height: 44px; padding: 3px 5px; text-align: left; font: inherit; }
 #roadEventsList button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
 #roadEventsList .road-event-label { display: none; }
 #roadEventsList[data-map-unavailable] button { display: none; }
 #roadEventsList[data-map-unavailable] .road-event-label { display: block; padding: 4px; }
-#retryRoadEvents { min-height: 24px; }
+#retryRoadEvents { min-height: 44px; }
 .road-event-popup p { margin: 4px 0; }
 .road-event-map-popup { z-index: 1; }
 #sidebar { position: absolute; top: 12px; left: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto;
   background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 12px; }
-#sidebar h1 { font-size: 17px; margin: 0 0 4px; }
-.sub { font-size: 12px; color: #666; display: flex; align-items: center; gap: 4px; }
+#sidebar h1 { font-size: 1.0625rem; margin: 0 0 4px; overflow-wrap: anywhere; }
+.sub { font-size: .8125rem; color: #666; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #bbb; }
 .dot.err { background: #dc2626; }
 .dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.25); }
 #truckSearch { width: 100%; min-height: 32px; margin-top: 4px; padding: 4px 8px;
-  border: 1px solid #64748b; border-radius: 6px; background: #fff; color: #111; font: inherit; font-size: 16px; }
+  border: 1px solid #64748b; border-radius: 6px; background: #fff; color: #111; font: inherit; font-size: 1rem; }
 #truckSearch:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 #fleetFilters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 #fleetFilters button { min-height: 28px; padding: 2px 7px; border: 1px solid #cbd5e1; border-radius: 20px;
-  background: #fff; color: #1e293b; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+  background: #fff; color: #1e293b; font: 600 .8125rem system-ui, sans-serif; overflow-wrap: anywhere; max-width: 100%; cursor: pointer; }
 #fleetFilters button span { margin-left: 2px; font-variant-numeric: tabular-nums; }
 #fleetFilters button[aria-pressed="true"] { background: #dbeafe; border-color: #2563eb; }
 #fleetFilters button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
-#fleetEtaNote, #fleetEmpty { margin: 6px 0; font-size: 12px; color: #595959; }
+#fleetEmpty { margin: 6px 0; font-size: .875rem; color: #595959; }
+#fleetEmptyState button { min-height: 44px; font: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #truckList { list-style: none; margin: 10px 0; padding: 0; }
 #truckList li { margin-bottom: 6px; }
 #truckList button { width: 100%; padding: 8px; border-radius: 8px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border: 1px solid #eee; background: transparent; font: inherit; text-align: left; }
 #truckList button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
-#truckList button:hover { background: #f5f8ff; }
+@media (hover: hover) and (pointer: fine) {
+  #truckList button:hover { background: #f5f8ff; }
+}
 #truckList button.active { border-color: #2563eb; background: #eef4ff; }
 #truckList .pl { font-weight: 700; letter-spacing: .5px; color: #111; display: flex; align-items: center; gap: 6px; }
 #truckList .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -56,31 +59,31 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #truckList .group[data-category="needs-attention"] { color: #b91c1c; }
 #truckList .mini { grid-column: 1 / -1; height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
 #truckList .mini > i { display: block; height: 100%; background: #f59e0b; }
-.toggle { font-size: 13px; color: #444; display: flex; gap: 6px; align-items: center; min-height: 24px; margin-top: 6px; }
+.toggle { font-size: .8125rem; color: #444; display: flex; gap: 6px; align-items: center; min-height: 44px; margin-top: 6px; }
 .panel-pause { display: none; }
 #panel { position: absolute; right: 12px; bottom: 28px; width: 340px; background: #fff; border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(0,0,0,.22); padding: 16px; }
+  box-shadow: 0 6px 24px rgba(0,0,0,.22); max-height: calc(100% - 40px); overflow: auto; padding: 16px; }
 #panel.hidden { display: none; }
-#closePanel { position: absolute; right: 4px; top: 2px; width: 40px; height: 40px; border: 0; border-radius: 8px; background: none; font-size: 24px; cursor: pointer; color: #555; }
+#closePanel { position: sticky; float: right; top: 0; width: 44px; height: 44px; border: 0; border-radius: 8px; background: inherit; font-size: 1.5rem; cursor: pointer; color: #555; }
 #closePanel:focus-visible { outline: 2px solid #2563eb; }
-.plate { display: inline-block; font-weight: 800; font-size: 18px; letter-spacing: 1.5px; border: 2px solid #111; border-radius: 6px; padding: 2px 10px; background: #fafafa; }
-.route { font-weight: 600; margin-top: 8px; }
-.driver { font-size: 12px; color: #666; }
+.plate { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-weight: 800; font-size: 1.125rem; letter-spacing: 1.5px; border: 2px solid #111; border-radius: 6px; padding: 2px 10px; background: #fafafa; }
+.route { font-weight: 600; margin-top: 8px; overflow-wrap: anywhere; }
+.driver { font-size: .8125rem; color: #666; overflow-wrap: anywhere; }
 .progress { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .bar { flex: 1; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; }
 #pBar { height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #ef4444); transition: width .5s; }
 #pPct { font-weight: 700; font-size: 13px; width: 44px; text-align: right; }
 .ends { display: flex; justify-content: space-between; font-size: 11px; color: #595959; margin-top: 3px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.grid .lbl { display: block; font-size: 11px; color: #595959; }
-.grid b { font-size: 15px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 10px; margin-top: 12px; overflow-wrap: anywhere; }
+.grid .lbl { display: block; font-size: .8125rem; color: #595959; }
+.grid b { font-size: .9375rem; }
 .status { margin-top: 10px; font-size: 12px; color: #15803d; }
 .status.stopped { color: #b91c1c; }
-.replay { margin-top: 10px; font-size: 13px; }
-.replay button { min-height: 28px; padding: 2px 8px; }
+.replay { margin-top: 10px; font-size: .875rem; }
+.replay button { min-height: 44px; min-width: 44px; padding: 2px 8px; font: inherit; }
 .replay p { margin: 4px 0; color: #595959; }
 #replayControls { margin-top: 5px; padding: 5px 0; }
-#replaySeek { display: block; width: 100%; margin: 0; accent-color: #7e22ce; }
+#replaySeek { display: block; width: 100%; min-height: 44px; margin: 0; accent-color: #7e22ce; }
 
 /* phones: list becomes a bottom strip, panel a bottom sheet */
 @media (max-width: 700px) {
@@ -88,9 +91,8 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
   #roadEventsPanel { left: 8px; max-width: calc(100% - 62px); }
   /* Keep the map attribution visible even when it wraps to two lines. */
   #sidebar { top: auto; bottom: 48px; left: 8px; right: 8px; width: auto; max-height: 56%; padding: 10px; }
-  #sidebar h1 { font-size: 15px; }
   #truckSearch, #fleetFilters button { min-width: 44px; min-height: 44px; }
-  #fleetFilters button { padding-inline: 4px; font-size: 11px; }
+  #fleetFilters button { padding-inline: 4px; }
   #truckList button { min-height: 44px; }
   #panel { left: 8px; right: 8px; bottom: 34px; width: auto; max-height: calc(60% - 34px); overflow: auto; z-index: 2; }
   .panel-pause { display: flex; }
