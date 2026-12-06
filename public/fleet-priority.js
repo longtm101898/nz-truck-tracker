@@ -18,6 +18,21 @@ export function fleetFilter(hash) {
   return categories.includes(filter) ? filter : ALL;
 }
 
+export function fleetEmptyState({ hasSnapshot, offline, searching, filter }) {
+  if (!hasSnapshot) return {
+    message: offline ? 'Vehicle data unavailable.' : 'Waiting for the first vehicle update…',
+    clearSearch: false,
+    resetFilter: false,
+  };
+  const filtered = Boolean(filter && filter !== ALL);
+  return {
+    message: searching && filtered ? 'No trucks match your search and filter.'
+      : searching ? 'No trucks match your search.' : filtered ? 'No trucks match this filter.' : 'No trucks reported.',
+    clearSearch: searching,
+    resetFilter: filtered,
+  };
+}
+
 export function compareFleetEntries(filter, a, b) {
   const priority = filter === NEEDS_ATTENTION ? a.s.anchorAt - b.s.anchorAt
     : filter === ARRIVING_SOON ? a.st.remainS - b.st.remainS

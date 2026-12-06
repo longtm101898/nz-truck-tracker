@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ALL, ARRIVED, ARRIVING_SOON, NEEDS_ATTENTION, ON_THE_WAY, compareFleetEntries, fleetCategory, fleetFilter } from '../public/fleet-priority.js';
+import { ALL, ARRIVED, ARRIVING_SOON, NEEDS_ATTENTION, ON_THE_WAY, compareFleetEntries, fleetCategory, fleetEmptyState, fleetFilter } from '../public/fleet-priority.js';
+
+test('fleet empty actions reflect search and filter independently only after the first snapshot', () => {
+  for (const [searching, filter, clearSearch, resetFilter, message] of [
+    [false, ALL, false, false, 'No trucks reported.'],
+    [true, ALL, true, false, 'No trucks match your search.'],
+    [false, ARRIVED, false, true, 'No trucks match this filter.'],
+    [true, ARRIVED, true, true, 'No trucks match your search and filter.'],
+  ]) assert.deepEqual(fleetEmptyState({ hasSnapshot: true, searching, filter }), { clearSearch, resetFilter, message });
+  for (const [offline, message] of [[true, 'Vehicle data unavailable.'], [false, 'Waiting for the first vehicle update…']]) {
+    assert.deepEqual(fleetEmptyState({ hasSnapshot: false, offline, searching: true, filter: ARRIVED }),
+      { message, clearSearch: false, resetFilter: false });
+  }
+});
 
 test('fleet priority puts stale fixes before arrival and requires finite, in-range ETA for arriving soon', () => {
   for (const [input, expected] of [

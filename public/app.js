@@ -1,7 +1,7 @@
 // Client: receives GTFS-RT-like VehiclePosition feeds, snaps each GPS ping onto the route,
 // and animates markers smoothly with dead-reckoning + requestAnimationFrame.
 import config from './config.js';
-import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
+import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetEmptyState, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
 import { overviewCamera, sidePanelPadding } from './map-layout.js';
 import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
@@ -107,6 +107,16 @@ async function init() {
     renderList();
   });
   const search = $('truckSearch');
+  $('clearTruckSearch').onclick = () => {
+    search.focus();
+    search.value = '';
+    syncTruckSearch();
+  };
+  $('resetFleetFilter').onclick = () => {
+    const { button } = fleetFilters.get(ALL);
+    button.focus();
+    button.click();
+  };
   search.addEventListener('input', syncTruckSearch);
   syncTruckSearch();
   syncFleetFilter();
@@ -788,10 +798,13 @@ function syncFleetFilter() {
 
 function renderFleetEmpty() {
   const empty = $('fleetEmpty');
-  empty.hidden = $('truckList').childElementCount > 0;
-  const message = !hasFleetSnapshot
-    ? fleetConnection === 'offline' ? 'Vehicle data unavailable.' : 'Waiting for the first vehicle update…'
-    : searchTerms.length ? 'No trucks match your search.' : activeFilter === ALL ? 'No trucks reported.' : 'No trucks match this filter.';
+  $('fleetEmptyState').hidden = $('truckList').childElementCount > 0;
+  const { message, clearSearch, resetFilter } = fleetEmptyState({
+    hasSnapshot: hasFleetSnapshot, offline: fleetConnection === 'offline',
+    searching: searchTerms.length > 0, filter: activeFilter,
+  });
+  $('clearTruckSearch').hidden = !clearSearch;
+  $('resetFleetFilter').hidden = !resetFilter;
   if (empty.textContent !== message) empty.textContent = message;
 }
 
