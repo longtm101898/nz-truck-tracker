@@ -3,6 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
+import { overviewCamera, sidePanelPadding } from './map-layout.js';
 import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 import { staleSignalTransition } from './stale-signal-alert.js';
@@ -16,15 +17,16 @@ const LOCALE = 'en-NZ';
 const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profile duration
 const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
 const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
-const phone = window.matchMedia('(max-width: 700px)');
-const shortPhone = window.matchMedia('(max-width: 700px) and (max-height: 420px)');
+const phone = window.matchMedia('(max-width: 700px), (max-width: 950px) and (max-height: 420px)');
+const shortPhone = window.matchMedia('(max-width: 950px) and (max-height: 420px)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
-const homePadding = () => isPhone()
+const homePadding = () => shortPhone.matches
+  ? { top: 24, right: 60, bottom: 24, left: Math.round(innerWidth * 0.42) + 24 }
+  : isPhone()
   ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.56) + 48 }
   : { top: 30, right: 60, bottom: 30, left: 330 };
-const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
 const SNAP_JUMP_M = 8000;       // if the marker is this far off, jump instead of animating
 const CATCH_UP_S = 2;           // time constant for closing the gap to the dead-reckoned target
 const TRUCK_UPDATE_MS = 1000 / 30;
@@ -672,17 +674,12 @@ function scheduleSelectionFit() {
   });
 }
 
-function sidePanelPadding() {
-  return {
-    top: Math.max(24, $('roadEventsPanel').getBoundingClientRect().bottom + 12),
-    bottom: 32,
-    left: 24,
-    right: window.innerWidth - $('panel').getBoundingClientRect().left + 12,
-  };
+function compactSelectionPadding() {
+  return sidePanelPadding(innerWidth, $('roadEventsPanel').getBoundingClientRect(), $('panel').getBoundingClientRect());
 }
 
 function liveSelectionPadding() {
-  if (shortPhone.matches) return sidePanelPadding();
+  if (shortPhone.matches) return compactSelectionPadding();
   if (!isPhone()) return { top: 0, bottom: 0, left: 0, right: 0 };
   const sidebar = $('sidebar');
   const panelTop = $('panel').getBoundingClientRect().top;
@@ -697,7 +694,7 @@ function fitReplay({ layoutOnly = false } = {}) {
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
     ? shortPhone.matches
-      ? sidePanelPadding()
+      ? compactSelectionPadding()
       : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
   const { clientWidth, clientHeight } = map.getCanvas();
@@ -911,7 +908,7 @@ function renderSelectionMap(s) {
   if (!s) {
     map.getSource('traveled').setData(empty()); map.getSource('endpoints').setData(empty());
     map.setPaintProperty('routes', 'line-opacity', 0.75);
-    moveCamera(homeCamera()); return;
+    moveCamera(overviewCamera(map, NZ_BOUNDS, homePadding())); return;
   }
   const r = routes.get(s.routeId), c = r.line.coords;
   map.setPaintProperty('routes', 'line-opacity', ['case', ['==', ['get', 'id'], s.routeId], 0.95, 0.15]);
