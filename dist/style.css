@@ -9,6 +9,10 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 #mapFallback:not([hidden]) + #roadEventsPanel { top: 108px; }
 #roadEventsPanel .toggle { margin-top: 0; }
 #roadEventsPanel p { margin: 4px 0; color: #475569; }
+#staleSignalAlert { position: relative; z-index: 1; margin: 0 0 6px; padding: 6px;
+  border: 1px solid #b45309; border-radius: 6px; background: #fff7ed; }
+#roadEventsPanel #staleSignalMessage { margin: 0 0 4px; color: #78350f; font-weight: 700; overflow-wrap: anywhere; }
+#staleSignalAlert button { min-height: 28px; font: inherit; }
 #roadEventsLegend span { color: #b45309; font-weight: 800; }
 #roadEventsBrowse summary { cursor: pointer; }
 #roadEventsList { max-height: min(9rem, 15vh); overflow: auto; list-style: none; margin: 4px 0 0; padding: 0; }
