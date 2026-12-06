@@ -3,6 +3,7 @@
 import config from './config.js';
 import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter } from './fleet-priority.js';
 import * as Geo from './geo.js';
+import { sidePanelPadding } from './map-layout.js';
 import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
 import { staleSignalTransition } from './stale-signal-alert.js';
@@ -674,21 +675,12 @@ function scheduleSelectionFit() {
   });
 }
 
-function sidePanelPadding() {
-  const road = $('roadEventsPanel').getBoundingClientRect();
-  const panel = $('panel').getBoundingClientRect();
-  const gutter = panel.left - road.right;
-  if (gutter >= 80) return { top: Math.max(24, road.top), bottom: 64, left: road.right + 8, right: innerWidth - panel.left + 8 };
-  return {
-    top: Math.max(24, road.bottom + 12),
-    bottom: 32,
-    left: 24,
-    right: innerWidth - panel.left + 12,
-  };
+function compactSelectionPadding() {
+  return sidePanelPadding(innerWidth, $('roadEventsPanel').getBoundingClientRect(), $('panel').getBoundingClientRect());
 }
 
 function liveSelectionPadding() {
-  if (shortPhone.matches) return sidePanelPadding();
+  if (shortPhone.matches) return compactSelectionPadding();
   if (!isPhone()) return { top: 0, bottom: 0, left: 0, right: 0 };
   const sidebar = $('sidebar');
   const panelTop = $('panel').getBoundingClientRect().top;
@@ -703,7 +695,7 @@ function fitReplay({ layoutOnly = false } = {}) {
   const roadPanelBottom = $('roadEventsPanel').getBoundingClientRect().bottom;
   const padding = isPhone()
     ? shortPhone.matches
-      ? sidePanelPadding()
+      ? compactSelectionPadding()
       : { top: Math.max(24, Math.min(roadPanelBottom + 12, panel.top - 64)), bottom: window.innerHeight - panel.top + 16, left: 24, right: 24 }
     : { top: 32, bottom: 50, left: 324, right: Math.min(370, window.innerWidth - 440) };
   const { clientWidth, clientHeight } = map.getCanvas();
