@@ -1,0 +1,71 @@
+:root {
+  color-scheme: dark;
+  --surface: #182231;
+  --raised: #263549;
+  --selected: #243b60;
+  --ink: #f1f5f9;
+  --secondary: #c4cfdd;
+  --border: #8294ac;
+  --focus: #93c5fd;
+  --success: #86efac;
+  --danger: #fca5a5;
+  --warning: #ffda9a;
+  --warning-surface: #352619;
+  --track: #43546a;
+  --progress: #fcd34d;
+  color: var(--ink);
+  background: #101722;
+}
+
+#mapFallback, #roadEventsPanel, #sidebar, #panel,
+#map .maplibregl-popup-content, #map .maplibregl-ctrl-group,
+#map .maplibregl-ctrl-attrib, #map .maplibregl-ctrl-scale {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#roadEventsPanel p, .sub, #fleetEtaNote, #fleetEmpty, #truckList .rt,
+#truckList .group, .toggle, .driver, .ends, .grid .lbl, .replay p {
+  color: var(--secondary);
+}
+
+#truckSearch, #fleetFilters button, #retryMap, #retryRoadEvents,
+#staleSignalAlert button, #roadEventsList button, .replay button {
+  background: var(--raised);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  border-radius: 6px;
+}
+
+#fleetFilters button { border-radius: 20px; }
+#truckSearch::placeholder { color: var(--secondary); opacity: 1; }
+#truckList button, .plate, #map .maplibregl-ctrl-scale { border-color: var(--border); }
+#fleetFilters button[aria-pressed="true"], #truckList button.active { background: var(--selected); border-color: var(--focus); }
+#truckList .pl, #closePanel, #map .maplibregl-popup-close-button { color: var(--ink); }
+.plate { background: var(--raised); }
+#map .maplibregl-ctrl-group button + button { border-top-color: var(--border); }
+#map .maplibregl-ctrl-group button:not(:disabled):hover, #map .maplibregl-popup-close-button:hover { background-color: var(--raised); }
+#map :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: invert(1); }
+#map .maplibregl-ctrl-attrib-button { background-color: transparent; }
+#map .maplibregl-ctrl-attrib a, #roadEventsPanel a, #truckList .sp { color: var(--focus); }
+
+#map [class*="maplibregl-popup-anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--surface); }
+#map [class*="maplibregl-popup-anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--surface); }
+#map .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--surface); }
+#map .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--surface); }
+
+#staleSignalAlert { background: var(--warning-surface); border-color: var(--warning); }
+#roadEventsPanel #staleSignalMessage, #roadEventsLegend span { color: var(--warning); }
+#roadEventsPanel #staleSignalNote { color: var(--secondary); }
+#truckList .group[data-category="needs-attention"], .status.stopped { color: var(--danger); }
+.status { color: var(--success); }
+.bar, #truckList .mini { background: var(--track); }
+#pBar, #truckList .mini > i { background: var(--progress); }
+#replaySeek { accent-color: var(--focus); }
+:is(#truckSearch, #fleetFilters button, #truckList button, #roadEventsList button, #closePanel):focus-visible { outline-color: var(--focus); }
+
+#truckList button:not(.active):hover { background: var(--raised); }
+
+@media (forced-colors: active) {
+  #map :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: none; }
+}
