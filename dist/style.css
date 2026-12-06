@@ -1,4 +1,10 @@
 * { box-sizing: border-box; }
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 #map { position: absolute; inset: 0; }
 #mapFallback { position: absolute; top: 12px; left: 324px; right: 12px; width: fit-content; padding: 12px; border-radius: 12px; background: #f5f8ff; }
@@ -127,12 +133,57 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 .motion-paused #pBar { transition: none; }
 @media (prefers-reduced-motion: reduce) { #pBar { transition: none; } }
 
-@media (max-width: 700px) {
+#mapFallback, #roadEventsPanel, #sidebar { margin-top: var(--safe-top); margin-left: var(--safe-left); }
+#panel { margin-right: var(--safe-right); margin-bottom: var(--safe-bottom); bottom: 48px; }
+#map .maplibregl-ctrl-top-right { top: var(--safe-top); right: var(--safe-right); }
+#map .maplibregl-ctrl-bottom-right { right: calc(190px + var(--safe-right)); bottom: var(--safe-bottom); }
+#map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  box-sizing: border-box; max-width: calc(100vw - 210px - var(--safe-left) - var(--safe-right));
+  font-size: 11px; line-height: 1.25; overflow-wrap: anywhere;
+}
+#map .maplibregl-ctrl-bottom-left { left: calc(324px + var(--safe-left)); bottom: var(--safe-bottom); }
+
+@media (max-width: 700px), (max-width: 950px) and (max-height: 420px) {
+  #roadEventsPanel { max-width: calc(100% - 62px - var(--safe-left) - var(--safe-right)); }
+  #sidebar, #panel { margin-left: 0; margin-top: 0; left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right)); }
+  #sidebar { bottom: calc(68px + var(--safe-bottom)); max-height: calc(56% - 20px); }
+  #panel { bottom: calc(68px + var(--safe-bottom)); max-height: calc(60% - 68px); margin: 0; }
+  body:has(#mapFallback:not([hidden])) { padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
+  #mapFallback:not([hidden]), #mapFallback:not([hidden]) ~ :is(#roadEventsPanel, #sidebar, #panel) { margin-left: 0; margin-top: 0; }
+  #map .maplibregl-ctrl-bottom-left { display: none; }
+}
+
+@media (max-width: 700px) and (min-height: 421px) {
+  #map .maplibregl-ctrl-bottom-right { right: calc(180px + var(--safe-right)); }
+  #map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - 200px - var(--safe-left) - var(--safe-right));
+  }
+  #map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding-inline: 5px 24px; }
+  #sidebar { bottom: calc(84px + var(--safe-bottom)); max-height: calc(56% - 36px); }
+  #panel { bottom: calc(84px + var(--safe-bottom)); max-height: calc(60% - 84px); }
+  #mapFallback[hidden] ~ #sidebar[inert] { max-height: calc(60% - 84px); }
+  #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden]) #roadEventsBrowse[open]:not([hidden])) ~ #panel {
+    max-height: calc(50% - 84px);
+  }
   body:has(#panel.hidden) #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden])) {
-    max-height: calc(50dvh - 12px);
+    max-height: calc(50dvh - 12px - var(--safe-top));
     overflow: auto;
   }
   #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden])) ~ #sidebar:not([inert]) {
-    max-height: calc(50dvh - 56px);
+    max-height: min(calc(56% - 36px), calc(50dvh - 92px - var(--safe-bottom)));
   }
+}
+
+@media (max-width: 950px) and (max-height: 420px) {
+  .panel-pause { display: flex; }
+  #roadEventsPanel { left: 8px; max-width: calc(42vw - var(--safe-left)); max-height: 49dvh; overflow: auto; }
+  #sidebar { top: auto; width: calc(42vw - var(--safe-left)); max-height: calc(51dvh - 72px - var(--safe-bottom)); }
+  #sidebar[inert] { visibility: hidden; }
+  #panel { left: auto; right: calc(48px + var(--safe-right)); bottom: calc(68px + var(--safe-bottom)); width: calc(42vw - var(--safe-right)); max-height: calc(100dvh - 72px - var(--safe-top) - var(--safe-bottom)); overflow: auto; z-index: 2; }
+  #closePanel { min-width: 44px; min-height: 44px; }
+  #mapFallback:not([hidden]) { left: auto; }
+  #mapFallback:not([hidden]), #mapFallback:not([hidden]) ~ :is(#roadEventsPanel, #sidebar, #panel) {
+    position: relative; inset: auto; width: auto; max-width: none; max-height: none; margin: 0 0 8px;
+  }
+  #mapFallback:not([hidden]) ~ #sidebar[inert] { display: none; }
 }
