@@ -64,9 +64,7 @@
 #replaySeek { accent-color: var(--focus); }
 :is(#truckSearch, #fleetFilters button, #truckList button, #roadEventsList button, #closePanel):focus-visible { outline-color: var(--focus); }
 
-@media (hover: hover) and (pointer: fine) {
-  #truckList button:not(.active):hover { background: var(--raised); }
-}
+#truckList button:not(.active):hover { background: var(--raised); }
 
 @media (forced-colors: active) {
   #map :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: none; }
