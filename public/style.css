@@ -126,3 +126,13 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
 
 .motion-paused #pBar { transition: none; }
 @media (prefers-reduced-motion: reduce) { #pBar { transition: none; } }
+
+@media (max-width: 700px) {
+  body:has(#panel.hidden) #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden])) {
+    max-height: calc(50dvh - 12px);
+    overflow: auto;
+  }
+  #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden])) ~ #sidebar:not([inert]) {
+    max-height: calc(50dvh - 56px);
+  }
+}
