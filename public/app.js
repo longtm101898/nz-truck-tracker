@@ -16,12 +16,14 @@ const LOCALE = 'en-NZ';
 const TRUCK_FACTOR = 1.1;       // trucks are ~10% slower than OSRM's car-profile duration
 const NZ_BOUNDS = [[166.3, -47.4], [178.6, -34.3]];   // mainland NZ
 const TAP_PX = 18;              // half-size of the hit box around a click/tap (trucks are small on phones)
-const phone = window.matchMedia('(max-width: 700px)');
-const shortPhone = window.matchMedia('(max-width: 700px) and (max-height: 420px)');
+const phone = window.matchMedia('(max-width: 700px), (max-width: 950px) and (max-height: 420px)');
+const shortPhone = window.matchMedia('(max-width: 950px) and (max-height: 420px)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const isPhone = () => phone.matches;
 // leave room for the overlays so the whole country is visible next to them
-const homePadding = () => isPhone()
+const homePadding = () => shortPhone.matches
+  ? { top: 24, right: 60, bottom: 24, left: Math.round(innerWidth * 0.42) + 24 }
+  : isPhone()
   ? { top: 20, right: 20, left: 20, bottom: Math.round(window.innerHeight * 0.56) + 48 }
   : { top: 30, right: 60, bottom: 30, left: 330 };
 const homeCamera = () => ({ ...map.cameraForBounds(NZ_BOUNDS, { padding: homePadding() }), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
@@ -673,11 +675,15 @@ function scheduleSelectionFit() {
 }
 
 function sidePanelPadding() {
+  const road = $('roadEventsPanel').getBoundingClientRect();
+  const panel = $('panel').getBoundingClientRect();
+  const gutter = panel.left - road.right;
+  if (gutter >= 80) return { top: Math.max(24, road.top), bottom: 64, left: road.right + 8, right: innerWidth - panel.left + 8 };
   return {
-    top: Math.max(24, $('roadEventsPanel').getBoundingClientRect().bottom + 12),
+    top: Math.max(24, road.bottom + 12),
     bottom: 32,
     left: 24,
-    right: window.innerWidth - $('panel').getBoundingClientRect().left + 12,
+    right: innerWidth - panel.left + 12,
   };
 }
 
