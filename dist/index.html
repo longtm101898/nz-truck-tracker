@@ -43,9 +43,8 @@
     <h1 id="fleetTitle" tabindex="-1">🚚 NZ Truck Tracker</h1>
     <div class="sub"><span id="conn" class="dot" aria-hidden="true"></span><span id="connText" role="status">Connecting…</span> · <span id="simInfo"></span></div>
   </header>
-  <label class="toggle"><input type="checkbox" id="pauseMotion" /> Pause map animation</label>
   <label class="sr-only" for="truckSearch">Find trucks by plate or route</label>
-  <input type="search" id="truckSearch" placeholder="Find by plate or route" autocomplete="off" aria-keyshortcuts="/">
+  <input type="search" id="truckSearch" placeholder="Plate or route" autocomplete="off" aria-keyshortcuts="/">
   <p id="searchResults" class="sr-only" role="status"></p>
   <div id="fleetFilters" role="group" aria-label="Filter trucks">
     <button type="button" data-filter="all" aria-pressed="true">All <span>0</span></button>
@@ -54,10 +53,18 @@
     <button type="button" data-filter="on-the-way" aria-pressed="false">On the way <span>0</span></button>
     <button type="button" data-filter="arrived" aria-pressed="false">Arrived <span>0</span></button>
   </div>
-  <p id="fleetEtaNote">Arriving soon: estimated ETA ≤ 30 min</p>
-  <p id="fleetEmpty">Waiting for the first vehicle update…</p>
+  <span id="fleetEtaNote" class="sr-only">Estimated ETA of 30 minutes or less</span>
+  <div id="fleetEmptyState">
+    <p id="fleetEmpty">Waiting for the first vehicle update…</p>
+    <button id="clearTruckSearch" type="button" hidden>Clear search</button>
+    <button id="resetFleetFilter" type="button" hidden>Reset filter</button>
+  </div>
   <ul id="truckList" aria-label="Trucks"></ul>
-  <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>
+  <details id="mapOptions">
+    <summary>Map options</summary>
+    <label class="toggle"><input type="checkbox" id="pauseMotion" /> Pause map animation</label>
+    <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>
+  </details>
 </aside>
 
 <section id="panel" class="hidden" role="region" aria-label="Truck details">
