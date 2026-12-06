@@ -16,7 +16,14 @@
   <p id="mapStatus" role="status" tabindex="-1"></p>
   <button id="retryMap" type="button">Retry map</button>
 </div>
-<aside id="roadEventsPanel" aria-label="Road events">
+<aside id="roadEventsPanel" aria-label="Fleet alerts and road events">
+  <p id="fleetAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+  <div id="staleSignalAlert" hidden>
+    <p id="staleSignalMessage"></p>
+    <p id="staleSignalNote" hidden></p>
+    <button id="viewStaleSignals" type="button" aria-describedby="staleSignalNote">View needs attention</button>
+    <button id="dismissStaleSignalAlert" type="button">Dismiss</button>
+  </div>
   <label class="toggle"><input type="checkbox" id="showRoadEvents"> Show NZTA road events</label>
   <div id="roadEventsDetails" hidden>
     <p id="roadEventsStatus" role="status"></p>
@@ -47,7 +54,6 @@
     <button type="button" data-filter="arrived" aria-pressed="false">Arrived <span>0</span></button>
   </div>
   <p id="fleetEtaNote">Arriving soon: estimated ETA ≤ 30 min</p>
-  <p id="fleetAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></p>
   <p id="fleetEmpty">Waiting for the first vehicle update…</p>
   <ul id="truckList" aria-label="Trucks"></ul>
   <label class="toggle"><input type="checkbox" id="showPings" checked /> Show raw GPS pings</label>

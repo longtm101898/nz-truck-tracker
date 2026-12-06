@@ -5,6 +5,7 @@ import { ALL, NEEDS_ATTENTION, compareFleetEntries, fleetCategory, fleetFilter }
 import * as Geo from './geo.js';
 import { affectedRoadRoutes, fetchRoadEvents, roadEventAnchor, roadEventKey } from './road-events.js';
 import { sseSource, localSource } from './source.js';
+import { staleSignalTransition } from './stale-signal-alert.js';
 import { recordTripFix, tripReplayFeatures } from './trip-replay.js';
 import { matchesTruckSearch, truckSearchTerms } from './truck-search.js';
 
@@ -91,6 +92,18 @@ async function init() {
     };
   }
   window.addEventListener('hashchange', syncFleetFilter);
+  const alert = $('staleSignalAlert');
+  $('viewStaleSignals').onclick = () => fleetFilters.get(NEEDS_ATTENTION).button.click();
+  $('dismissStaleSignalAlert').onclick = () => {
+    if (alert.contains(document.activeElement)) $('showRoadEvents').focus();
+    alert.hidden = true;
+    $('fleetAnnouncement').textContent = '';
+  };
+  document.addEventListener('visibilitychange', () => {
+    previousAttention = null;
+    $('fleetAnnouncement').textContent = '';
+    renderList();
+  });
   const search = $('truckSearch');
   search.addEventListener('input', syncTruckSearch);
   syncTruckSearch();
@@ -457,6 +470,10 @@ function syncMotion() {
 function setStatus(state, text) {
   $('conn').className = 'dot ' + (state === 'live' ? 'on' : state === 'offline' ? 'err' : '');
   $('connText').textContent = text || { live: 'Live', connecting: 'Connecting…', offline: 'Offline – retrying…' }[state];
+  if (state !== 'live' && fleetConnection === 'live') {
+    previousAttention = null;
+    $('fleetAnnouncement').textContent = '';
+  }
   fleetConnection = state;
   renderFleetEmpty();
 }
@@ -472,6 +489,7 @@ function onFeed(feed) {
   const full = feed.header?.incrementality === 'FULL_DATASET';
   const firstSnapshot = full && !hasFleetSnapshot;
   if (full) {
+    previousAttention = null;
     hasFleetSnapshot = true;
     // drop vehicles that are no longer reported
     const ids = new Set(feed.entity.map((e) => e.id));
@@ -782,16 +800,26 @@ function renderFleetEmpty() {
 
 function announceAttention(entries) {
   if (!hasFleetSnapshot) return;
-  const attention = entries.filter(({ category }) => category === NEEDS_ATTENTION);
-  const current = new Set(attention.map(({ s }) => s.id));
-  if (previousAttention) {
-    const incoming = attention.filter(({ s }) => !previousAttention.has(s.id));
-    const announcement = $('fleetAnnouncement');
-    if (incoming.length) {
-      announcement.textContent = `New trucks needing attention: ${incoming.map(({ s }) => s.plate).join(', ')}.`;
-    } else if ([...previousAttention].some(id => !current.has(id))) {
-      announcement.textContent = '';
-    }
+  const staleTrucks = entries.filter(({ stale }) => stale).map(({ s }) => s);
+  const { current, incoming, recovered } = staleSignalTransition(previousAttention, staleTrucks,
+    fleetConnection === 'live' && document.visibilityState === 'visible');
+  const announcement = $('fleetAnnouncement'), alert = $('staleSignalAlert');
+  if (incoming.length) {
+    const message = `GPS signal lost: ${incoming.map(({ plate }) => plate).join(', ')}.`;
+    $('staleSignalMessage').textContent = message;
+    alert.hidden = false;
+    announcement.textContent = message;
+  } else if (recovered) {
+    announcement.textContent = '';
+  }
+  if (!alert.hidden) {
+    const note = $('staleSignalNote');
+    const detail = [
+      searchTerms.length ? 'Your search still applies.' : '',
+      $('sidebar').inert ? 'Close truck details to see the fleet list.' : '',
+    ].filter(Boolean).join(' ');
+    if (note.textContent !== detail) note.textContent = detail;
+    note.hidden = !detail;
   }
   previousAttention = current;
 }
