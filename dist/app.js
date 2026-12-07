@@ -879,7 +879,6 @@ function renderList(reorder = false) {
     it.group.textContent = label + roadImpact; it.group.dataset.category = category;
     it.button.classList.toggle('active', s.id === selectedId);
     it.button.setAttribute('aria-pressed', String(s.id === selectedId));
-    it.button.setAttribute('aria-label', `${s.plate}, ${r.name}, ${fmtNum(st.pct)}% complete, ${label}${roadImpact}${speedText ? `, ${speedText}` : ''}`);
     if (reorder) {
       if (ul.children[idx] !== it.li) ul.insertBefore(it.li, ul.children[idx] || null);
     } else if (!it.li.isConnected) ul.append(it.li);

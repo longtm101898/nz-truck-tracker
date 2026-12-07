@@ -160,6 +160,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Se
   }
   #map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding-inline: 5px 24px; }
   #sidebar { bottom: calc(84px + var(--safe-bottom)); max-height: calc(56% - 36px); }
+  #mapFallback[hidden] ~ #sidebar:not([inert]) { height: calc(56% - 36px); }
   #panel { bottom: calc(84px + var(--safe-bottom)); max-height: calc(60% - 84px); }
   #mapFallback[hidden] ~ #sidebar[inert] { max-height: calc(60% - 84px); }
   #mapFallback[hidden] ~ #roadEventsPanel:has(#roadEventsDetails:not([hidden]) #roadEventsBrowse[open]:not([hidden])) ~ #panel {
