@@ -52,6 +52,8 @@ All paths are relative, so the site also works under a subpath (e.g. `https://<g
 
 Run `npm test` for the local build, simulation, and SSE checks. CI also rebuilds and verifies that the committed `dist/` matches the current source.
 
+Run `npm run build && node scripts/browser-smoke.mjs` for the Chrome scenarios also run by CI. The harness uses the installed Chrome (`CHROME_PATH` overrides `google-chrome`) and Node's built-in WebSocket with CDP for touch and pointer emulation, so it doesn't install another browser or npm dependencies. Setup downloads the same pinned MapLibre JS/CSS as the app; Chrome still checks their integrity, but the test page serves them locally, uses a tile-free map style and NZTA fixture, and blocks external requests during the scenarios.
+
 ## Project structure
 
 ```
